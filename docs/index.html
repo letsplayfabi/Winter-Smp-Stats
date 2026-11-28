@@ -899,7 +899,7 @@ function mapView(){$("lb").hidden=true;$("ev").hidden=true;$("gm").hidden=true;$
   const L=[...(OV.places||[]),...GPLACES.filter(q=>!(OV.placesHidden||[]).includes(q.id))];if(MAPF){const f=L.find(x=>x.id===MAPF);if(f){MS.dim=f.dim||"overworld";MS.srv=f.server&&f.server!=="all"?f.server:"all"}}
   el("p","Basen, Farmen und Portale. Ziehen zum Verschieben, Mausrad, zwei Finger oder +/− zum Zoomen.",box,"ex");
   const chips=(opts,cur,set)=>{if(opts.length<2)return;const f=el("div","",box,"mpf");opts.forEach(([k,l])=>{el("button",l,f,cur===k?"on":"").onclick=()=>{set(k);MAPF=null;mapView()}})};
-  const srvs=SERVERS.filter(s=>L.some(x=>x.server===s.key));chips(srvs.length?[["all","Alle Server"],...srvs.map(s=>[s.key,s.name])]:[],MS.srv,k=>MS.srv=k);
+  if(!SERVERS.some(s=>s.key===MS.srv))MS.srv=(SERVERS.find(s=>s.key===CUR)||SERVERS[0]||{}).key;chips(SERVERS.map(s=>[s.key,s.name]),MS.srv,k=>MS.srv=k);
   chips(Object.keys(DIM).filter(d=>L.some(x=>(x.dim||"overworld")===d)).map(d=>[d,DIM[d]]),MS.dim,k=>MS.dim=k);
   const list=L.filter(x=>(x.dim||"overworld")===MS.dim&&(MS.srv==="all"||!x.server||x.server==="all"||x.server===MS.srv));
   const NS="http://www.w3.org/2000/svg",mk=(t,a,p)=>{const e=document.createElementNS(NS,t);for(const k in a)e.setAttribute(k,a[k]);p&&p.append(e);return e};

@@ -73,11 +73,18 @@ def maybe_map(sv, sid, ov):
         print("  Weltkarte übersprungen (Pillow fehlt?):", e)
         return
     world = LAST_WORLD.get(sid) or level_name(sid)
-    rd = f"{world}/region"
-    try:
-        kids = (json.loads(remote(sid, f"info/{rd}")).get("data") or {}).get("children") or []
-    except Exception as e:
-        print("  Weltkarte: Region-Ordner nicht lesbar:", e)
+    kids, rd = [], None
+    for cand in (f"{world}/region", f"{world}/dimensions/minecraft/overworld/region"):  # 26.x speichert Dimensionen evtl. anders
+        try:
+            k = (json.loads(remote(sid, f"info/{cand}")).get("data") or {}).get("children") or []
+        except Exception:
+            print(f"  Weltkarte: {cand} nicht vorhanden")
+            continue
+        if any(c["name"].endswith(".mca") for c in k):
+            kids, rd = k, cand
+            break
+    if not rd:
+        print("  Weltkarte: keine Region-Dateien gefunden")
         return
     print(f"{sv['name']}: zeichne Weltkarte aus {len(kids)} Region-Dateien …")
     worldmap.build(D, lambda: [c["name"] for c in kids if c.get("size", 1) > 0], lambda n: remote(sid, f"data/{rd}/{n}"), sv["key"])
