@@ -516,11 +516,6 @@ def process(sv, local, first):
         activity(out, players)
     except Exception as e:
         print("Heatmap nicht aktualisiert:", e)
-    try:
-        if not local:
-            maybe_map(sv, sid, jl(D / "overrides.json", {}))
-    except Exception as e:
-        print("Weltkarte nicht gezeichnet:", e)
     ov = jl(D / "overrides.json", {})
     extra = {}
     for name, fn in (("bingo", bingo), ("streaks", streaks)):

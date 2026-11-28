@@ -121,7 +121,7 @@ def color(name):
     return (140, 140, 140)
 
 
-def render(region_bytes):
+def render(region_bytes, small=False):
     """Zeichnet eine Region als 512×512-Bild (oder None, wenn leer)."""
     from PIL import Image
     img = Image.new("RGBA", (512, 512), (0, 0, 0, 0))
@@ -180,33 +180,81 @@ def render(region_bytes):
             r, g, b, a = px[X, Z]
             f = 1.12 if row[X] > prev[X] else 0.86 if row[X] < prev[X] else 1.0
             px[X, Z] = (min(255, int(r * f)), min(255, int(g * f)), min(255, int(b * f)), a)
+    if small:  # 1 Pixel = 2 Blöcke spart viel Platz
+        img = img.resize((256, 256), Image.BOX)
     out = io.BytesIO()
     img.save(out, "PNG", optimize=True)
     return out.getvalue()
 
 
-def build(D, fetch_list, fetch_file, key):
-    """fetch_list(pfad) -> Dateinamen, fetch_file(pfad) -> bytes. Schreibt Kacheln für einen Server."""
-    od = D / "map" / key / "overworld"
-    od.mkdir(parents=True, exist_ok=True)
-    tiles = []
-    for name in sorted(fetch_list())[:200]:
-        m = re.fullmatch(r"r\.(-?\d+)\.(-?\d+)\.mca", name)
-        if not m:
+def job(max_per_server=150):
+    """Wird vom Workflow „Weltkarte zeichnen“ aufgerufen. Zeichnet neue/geänderte Regionen, die nahe am Spawn zuerst."""
+    import os, sys
+    from pathlib import Path
+    try:
+        import PIL  # noqa: F401
+    except ImportError:
+        sys.exit("Pillow fehlt – der Workflow muss vorher 'pip install pillow' ausführen.")
+    import fetch_stats as F
+    D = Path("docs")
+    ov = F.jl(D / "overrides.json", {})
+    if (ov.get("worldmap") or {}).get("enabled") is False:
+        print("Weltkarte ist im Admin ausgeschaltet.")
+        return
+    for sv in F.jl(Path("servers.json"), []):
+        sid = os.environ.get(sv["env"], "").strip()
+        if not sid:
             continue
-        try:
-            png = render(fetch_file(name))
-        except Exception as e:
-            print(f"  Region {name} nicht lesbar: {e}")
+        world = sv.get("world") or F.level_name(sid)
+        kids, rd = [], None
+        for cand in (f"{world}/dimensions/minecraft/overworld/region", f"{world}/region"):
+            try:
+                k = (json.loads(F.remote(sid, f"info/{cand}")).get("data") or {}).get("children") or []
+            except Exception:
+                continue
+            if any(c["name"].endswith(".mca") for c in k):
+                kids, rd = k, cand
+                break
+        if not rd:
+            print(f"{sv['name']}: keine Region-Dateien gefunden")
             continue
-        if png:
-            (od / f"r.{m[1]}.{m[2]}.png").write_bytes(png)
-            tiles.append([int(m[1]), int(m[2])])
-    for f in od.glob("r.*.png"):
-        rx, rz = map(int, f.stem.split(".")[1:3])
-        if [rx, rz] not in tiles:
-            f.unlink()
-    idx = {"time": datetime.now(timezone.utc).isoformat(timespec="minutes"), "overworld": tiles}
-    (D / "map" / key / "index.json").write_text(json.dumps(idx))
-    print(f"  Weltkarte: {len(tiles)} Regionen gezeichnet")
-    return idx
+        od = D / "map" / sv["key"] / "overworld"
+        od.mkdir(parents=True, exist_ok=True)
+        ip = D / "map" / sv["key"] / "index.json"
+        idx = F.jl(ip, {})
+        state = idx.get("state") or {}
+        regions = {}
+        for c in kids:
+            m = re.fullmatch(r"r\.(-?\d+)\.(-?\d+)\.mca", c["name"])
+            if m and c.get("size", 1) > 0:
+                regions[c["name"]] = (int(m[1]), int(m[2]), c.get("size"))
+        todo = [n for n, (rx, rz, size) in regions.items() if n not in state or (size is not None and state[n].get("size") != size)]
+        todo.sort(key=lambda n: regions[n][0] ** 2 + regions[n][1] ** 2)
+        print(f"{sv['name']}: {len(regions)} Regionen, {len(todo)} neu oder geändert – zeichne bis zu {max_per_server} …")
+        done = 0
+        for n in todo[:max_per_server]:
+            rx, rz, size = regions[n]
+            try:
+                png = render(F.remote(sid, f"data/{rd}/{n}"), small=True)
+            except Exception as e:
+                print(f"  {n}: {e}")
+                state[n] = {"size": size, "empty": True}
+                continue
+            if png:
+                (od / f"r.{rx}.{rz}.png").write_bytes(png)
+            state[n] = {"size": size, "empty": not png}
+            done += 1
+        for n in list(state):
+            if n not in regions:
+                del state[n]
+        tiles = [[regions[n][0], regions[n][1]] for n, st in state.items() if not st.get("empty") and (od / f"r.{regions[n][0]}.{regions[n][1]}.png").exists()]
+        for f in od.glob("r.*.png"):
+            if [int(x) for x in f.stem.split(".")[1:3]] not in tiles:
+                f.unlink()
+        ip.write_text(json.dumps({"time": datetime.now(timezone.utc).isoformat(timespec="minutes"), "overworld": tiles, "state": state,
+                                  "missing": max(0, len(todo) - max_per_server)}, separators=(",", ":")))
+        print(f"  {done} gezeichnet, {len(tiles)} Kacheln insgesamt" + (f", {len(todo) - max_per_server} kommen beim nächsten Lauf" if len(todo) > max_per_server else ""))
+
+
+if __name__ == "__main__":
+    job()

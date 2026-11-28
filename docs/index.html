@@ -941,7 +941,7 @@ function mapView(){$("lb").hidden=true;$("ev").hidden=true;$("gm").hidden=true;$
     fetch(`map/${mk2}/index.json`,{cache:"no-cache"}).then(r=>r.ok?r.json():null).then(I=>{if(!I||!(I.overworld||[]).length)return;svg.style.background="#1b2433";
       I.overworld.forEach(([rx,rz])=>mk("image",{href:`map/${mk2}/overworld/r.${rx}.${rz}.png?${I.time}`,x:rx*512,y:rz*512,width:512,height:512,style:"image-rendering:pixelated"},gTile));
       if(!list.length){const xs2=I.overworld.map(t=>t[0]*512+256),zs2=I.overworld.map(t=>t[1]*512+256),w=Math.max(800,Math.max(...xs2)-Math.min(...xs2)+600);vb={x:(Math.max(...xs2)+Math.min(...xs2))/2-w/2,y:(Math.max(...zs2)+Math.min(...zs2))/2-w/AR/2,w,h:w/AR};draw()}
-      const t=el("p",`🗺️ Echte Weltkarte von ${(SERVERS.find(x=>x.key===mk2)||{}).name||mk2} · gezeichnet am ${new Date(I.time).toLocaleDateString("de-AT",{day:"numeric",month:"long"})}`,box,"hmi");wrap.after(t)}).catch(()=>{})}
+      const t=el("p",`🗺️ Echte Weltkarte von ${(SERVERS.find(x=>x.key===mk2)||{}).name||mk2} · zuletzt ergänzt am ${new Date(I.time).toLocaleDateString("de-AT",{day:"numeric",month:"long"})}`+(I.missing?` · noch ${I.missing} Regionen folgen in den nächsten Nächten`:""),box,"hmi");wrap.after(t)}).catch(()=>{})}
   if(!list.length){el("p","Hier sind noch keine Orte eingetragen – im Spiel mit /ort Name speichern.",box,"ex");return}
   const tb=el("table","",box,"mpl");[...list].sort((a,b)=>a.name.localeCompare(b.name,"de")).forEach(x=>{const t=PT[x.type]||PT.other,r=el("tr","",tb);el("td",`${t[0]} ${x.name}`,r);el("td",ownerName(x.owner),r);el("td",`${x.x} / ${x.z}`,r);
     r.onclick=()=>{sel=x.id;MAPF=x.id;const w=vb.w;vb={x:x.x-w/2,y:x.z-vb.h/2,w,h:vb.h};draw();show(x);wrap.scrollIntoView({behavior:"smooth",block:"center"})}});
