@@ -208,6 +208,14 @@
       "target": 1476,
       "server": "winter",
       "announce": true
+    },
+    {
+      "id": "g1795890179018",
+      "name": "1 Million Blöcke abbauen",
+      "metric": "playtime",
+      "target": 1000000,
+      "server": "winter",
+      "announce": true
     }
   ],
   "facts": {
