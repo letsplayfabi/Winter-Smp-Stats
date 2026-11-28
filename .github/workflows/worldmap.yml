@@ -1,0 +1,26 @@
+name: Weltkarte zeichnen
+on:
+  schedule: [{ cron: "17 3 * * *" }]   # jede Nacht um ca. 4 Uhr (Wiener Zeit)
+  workflow_dispatch: {}
+concurrency: { group: worldmap, cancel-in-progress: false }
+permissions:
+  contents: write
+jobs:
+  map:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - run: python -m pip install --quiet pillow || python -m pip install --quiet --break-system-packages pillow
+      - run: python worldmap.py
+        env:
+          EXAROTON_TOKEN: ${{ secrets.EXAROTON_TOKEN }}
+          EXAROTON_SERVER_ID: ${{ secrets.EXAROTON_SERVER_ID }}
+          EXAROTON_SERVER_ID_2: ${{ secrets.EXAROTON_SERVER_ID_2 }}
+      - run: |
+          git config user.name "stats-bot"; git config user.email "bot@users.noreply.github.com"
+          mkdir -p docs/map && touch docs/map/.gitkeep
+          git add -A docs/map
+          git diff --cached --quiet || (git commit -m "Weltkarte aktualisiert" && for i in 1 2 3; do git pull --rebase && git push && break; sleep 5; done)
