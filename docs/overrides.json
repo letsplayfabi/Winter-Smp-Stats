@@ -258,7 +258,7 @@
       "about": ""
     },
     "ec853876-a510-49e7-a792-f08fa3e3b89d": {
-      "name": "ShowerHeadGD",
+      "name": "Imposta_und_inn",
       "role": "",
       "fav": "",
       "since": "2026-10-11",
@@ -421,5 +421,13 @@
     }
   ],
   "polls": [],
-  "placesHidden": []
+  "placesHidden": [],
+  "worldmap": {
+    "request": "2026-11-28T23:04",
+    "enabled": true,
+    "every": 7
+  },
+  "showShop": true,
+  "showPaper": true,
+  "showSom": true
 }
