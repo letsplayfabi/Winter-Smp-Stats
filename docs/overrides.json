@@ -398,5 +398,28 @@
   "showStreaks": true,
   "showBestiary": false,
   "streakSeed": {},
-  "advent": "always"
+  "advent": "always",
+  "showDash": true,
+  "showRecords": true,
+  "showTour": true,
+  "showNews": true,
+  "news": [
+    {
+      "title": "⭐ Neu: Punkte & Shop!",
+      "items": [
+        "⭐ Ab sofort sammelst du Punkte: für die Wochen-Challenge, Bingo, Serien, das Turnier der Woche und jeden Tag, an dem du online bist",
+        "🛒 Im Spiel mit /shop ansehen und mit /kaufen <id> kaufen – Titel, Namensfarben und exklusive Banner",
+        "💰 /punkte zeigt deinen Kontostand – du hast schon Punkte für vergangene Challenges bekommen!",
+        "🏷️ Gekauftes wechseln mit /titel, /farbe und /banner",
+        "🌐 Neuer Reiter „⭐ Shop“ auf der Seite mit allen Preisen und den reichsten Spielern",
+        "🏹 Das Bogenschießen-Minispiel funktioniert wieder – mit Flugbahn-Vorschau und Wind",
+        "🎮 Neue Minispiele: Redstone-Rätsel, Lore-Snake, Craftle und Wer hat's gebaut?",
+        "🌍 Weltrekorde: Code nach dem Spiel → im Spiel /rekord CODE",
+        "🗺️ /ort Name speichert deinen Standort auf der Karte · 👀 /seen Name zeigt, wann jemand online war"
+      ],
+      "id": "2026-11-28-mx0pw0hd"
+    }
+  ],
+  "polls": [],
+  "placesHidden": []
 }
