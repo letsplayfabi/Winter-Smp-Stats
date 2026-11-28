@@ -73,6 +73,10 @@ Sprache: Antworte immer auf Deutsch. Der Besitzer ist kein Profi-Entwickler – 
 - „Was ist neu?“: `overrides.news` [{id (Datum-…), title, items}], sonst NEWS_DEFAULT in index.html. Gesehen-Merker: localStorage `lbnews`.
 - Galerie-Uploads speichern zusätzlich ein Vorschaubild (`thumb`, 480 px).
 
+## ⭐ Punkte und Shop
+- `shop.py`: VERDIENEN (Punkte-Regeln) und ARTIKEL (Titel, Namensfarben, exklusive Banner). `apply()` läuft in fetch_stats und führt das Kassenbuch `docs/data/points.json` (jede Gutschrift/jeder Kauf mit eindeutigem Schlüssel, also nie doppelt). Schreibt `shop` (bal, owned, title, color, log) in jeden Spieler der stats.json und `docs/data/shop.json` (Katalog + Regeln) für Mod und Seite.
+- Mod: `/punkte`, `/shop`, `/kaufen <id>`, `/titel <id|aus>`, `/farbe <id|aus>`; Käufe/Ausrüstung in moddata `buys`/`equip`. Die Seite (fetch) prüft den Kontostand nochmal – zu teure Käufe werden abgelehnt. Exklusive Banner (sonne, polar, lava, diamant, regenbogen) nur wenn gekauft; die 10 alten Banner bleiben gratis.
+
 ## Nur im Browser (index.html)
 - Spielerkarte: Knopf „📸 Als Bild teilen“ im Profil zeichnet ein 1080×1350-PNG per Canvas (Teilen über navigator.share oder Herunterladen).
 - Saison-Deko: `overrides.deco` = auto | winter | halloween | newyear | off; Besucher können sie in den Einstellungen abschalten; bei „weniger Bewegung“ im System automatisch aus.

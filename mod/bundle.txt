@@ -138,8 +138,8 @@ public class LiveStats implements ModInitializer {
     }
 
     // ---------- Befehle im Spiel ----------
-    static final String[] COMMANDS = {"bingo", "challenge", "serie", "advent", "seite", "rekord", "vote", "ort", "seen", "banner"};
-    static volatile JsonObject siteStats, siteAdvent, siteOv;
+    static final String[] COMMANDS = {"bingo", "challenge", "serie", "advent", "seite", "rekord", "vote", "ort", "seen", "banner", "punkte", "shop", "kaufen", "titel", "farbe"};
+    static volatile JsonObject siteStats, siteAdvent, siteOv, siteShop;
     static volatile String siteKey;
     static final Path CLAIMS = FabricLoader.getInstance().getConfigDir().resolve("livestats-advent.json");
     static final ZoneId VIENNA = ZoneId.of("Europe/Vienna");
@@ -185,6 +185,10 @@ public class LiveStats implements ModInitializer {
             } catch (Exception ignored) {
             }
             try {
+                siteShop = JsonParser.parseString(httpGet(base + "data/shop.json")).getAsJsonObject();
+            } catch (Exception ignored) {
+            }
+            try {
                 siteOv = JsonParser.parseString(httpGet(base + "overrides.json")).getAsJsonObject();
             } catch (Exception ignored) {
             }
@@ -210,6 +214,7 @@ public class LiveStats implements ModInitializer {
     /** Wird von Compat im Server-Thread aufgerufen; gibt die Chat-Zeilen zurück. */
     static List<String> command(String cmd, String arg, String uuid, String name, Object player, double[] pos, String dim) {
         if (cmd.equals("ort")) return ort(arg, uuid, name, pos, dim);
+        if (cmd.equals("punkte") || cmd.equals("shop") || cmd.equals("kaufen") || cmd.equals("titel") || cmd.equals("farbe")) return shop(cmd, arg, uuid, name);
         if (cmd.equals("seen")) return seen(arg);
         if (cmd.equals("banner")) return banner(arg, uuid, name);
         if (cmd.equals("rekord")) return rekord(arg, uuid, name);
@@ -218,7 +223,7 @@ public class LiveStats implements ModInitializer {
         String site = siteUrl();
         if (cmd.equals("seite")) {
             out.add("§b" + (site.isEmpty() ? "Keine Seite eingestellt." : site));
-            out.add("§7Befehle: §f/bingo /challenge /serie /advent /vote /rekord /ort /seen /banner");
+            out.add("§7Befehle: §f/bingo /challenge /serie /advent /vote /rekord /ort /seen /banner /punkte /shop");
             return out;
         }
         if (cmd.equals("advent")) return advent(uuid, player);
@@ -581,9 +586,15 @@ public class LiveStats implements ModInitializer {
     static synchronized List<String> banner(String arg, String uuid, String name) {
         List<String> out = new ArrayList<>();
         String a = arg == null ? "" : arg.trim().toLowerCase().replace("ü", "ue").replace("ö", "oe");
-        if (!java.util.Arrays.asList(BANNERS).contains(a) && !a.equals("standard")) {
+        JsonObject prem = shopItemByValue("banner", a);
+        if (!java.util.Arrays.asList(BANNERS).contains(a) && !a.equals("standard") && prem == null) {
             out.add("§b§lProfil-Banner §r§7– so sieht dein Profil auf der Seite aus:");
             out.add("§f/banner <Name> §7mit: §f" + String.join(", ", BANNERS) + ", standard");
+            out.add("§7Exklusive Banner gibt es im §f/shop§7.");
+            return out;
+        }
+        if (prem != null && !owns(uuid, prem.get("id").getAsString())) {
+            out.add("§cDiesen Banner musst du erst im §f/shop §ckaufen: §f/kaufen " + prem.get("id").getAsString() + " §7(" + prem.get("preis").getAsInt() + " ⭐)");
             return out;
         }
         JsonObject m = modData();
@@ -593,6 +604,144 @@ public class LiveStats implements ModInitializer {
         requestRefresh();
         out.add("§a✔ Dein Profil-Banner: §f" + a + " §7– auf der Seite in ein paar Minuten sichtbar.");
         return out;
+    }
+
+    // ---------- ⭐ Punkte und Shop ----------
+    static JsonObject myShop(String uuid) {
+        JsonObject st = siteStats;
+        if (st == null || !st.has("players")) return null;
+        for (JsonElement e : st.getAsJsonArray("players")) {
+            JsonObject p = e.getAsJsonObject();
+            if (p.get("uuid").getAsString().equals(uuid)) return obj(p, "shop");
+        }
+        return null;
+    }
+
+    static JsonObject shopItem(String id) {
+        if (siteShop == null) return null;
+        for (JsonElement e : siteShop.getAsJsonArray("items")) if (e.getAsJsonObject().get("id").getAsString().equals(id)) return e.getAsJsonObject();
+        return null;
+    }
+
+    static JsonObject shopItemByValue(String art, String val) {
+        if (siteShop == null) return null;
+        for (JsonElement e : siteShop.getAsJsonArray("items")) {
+            JsonObject o = e.getAsJsonObject();
+            if (o.get("art").getAsString().equals(art) && !o.get("wert").isJsonNull() && o.get("wert").getAsString().equals(val)) return o;
+        }
+        return null;
+    }
+
+    /** Käufe, die die Seite noch nicht verbucht hat. */
+    static List<JsonObject> pending(String uuid) {
+        List<JsonObject> l = new ArrayList<>();
+        long seen = siteStats != null && siteStats.has("shopSeen") ? siteStats.get("shopSeen").getAsLong() : 0;
+        JsonObject m = modData();
+        if (m.has("buys")) for (JsonElement e : m.getAsJsonArray("buys")) {
+            JsonObject b = e.getAsJsonObject();
+            if (b.get("u").getAsString().equals(uuid) && b.get("t").getAsLong() > seen) l.add(b);
+        }
+        return l;
+    }
+
+    static boolean owns(String uuid, String id) {
+        JsonObject s = myShop(uuid);
+        if (s != null && s.has("owned")) for (JsonElement e : s.getAsJsonArray("owned")) if (e.getAsString().equals(id)) return true;
+        for (JsonObject b : pending(uuid)) if (b.get("item").getAsString().equals(id)) return true;
+        return false;
+    }
+
+    static int balance(String uuid) {
+        JsonObject s = myShop(uuid);
+        int bal = s != null && s.has("bal") ? s.get("bal").getAsInt() : 0;
+        for (JsonObject b : pending(uuid)) {
+            JsonObject it = shopItem(b.get("item").getAsString());
+            if (it != null) bal -= it.get("preis").getAsInt();
+        }
+        return bal;
+    }
+
+    static synchronized List<String> shop(String cmd, String arg, String uuid, String name) {
+        List<String> out = new ArrayList<>();
+        if (siteStats == null || siteShop == null) { EX.execute(LiveStats::loadSite); out.add("§7Der Shop wird gerade geladen – versuch es gleich nochmal."); return out; }
+        String a = arg == null ? "" : arg.trim().toLowerCase();
+        int bal = balance(uuid);
+        switch (cmd) {
+            case "punkte" -> {
+                out.add("§6§l⭐ Deine Punkte: §r§e" + bal);
+                JsonObject s = myShop(uuid);
+                if (s != null && s.has("log")) {
+                    out.add("§7Zuletzt bekommen:");
+                    JsonArray lg = s.getAsJsonArray("log");
+                    for (int i = Math.max(0, lg.size() - 4); i < lg.size(); i++) {
+                        JsonObject l = lg.get(i).getAsJsonObject();
+                        out.add(" §a+" + l.get("p").getAsInt() + " §f" + l.get("txt").getAsString());
+                    }
+                }
+                out.add("§7Ausgeben im §f/shop");
+            }
+            case "shop" -> {
+                out.add("§6§l⭐ Shop §r§7– du hast §e" + bal + " ⭐");
+                String last = "";
+                for (JsonElement e : siteShop.getAsJsonArray("items")) {
+                    JsonObject it = e.getAsJsonObject();
+                    String art = it.get("art").getAsString();
+                    if (!art.equals(last)) { out.add(art.equals("titel") ? "§bTitel:" : art.equals("farbe") ? "§bNamensfarben:" : "§bBanner:"); last = art; }
+                    String id = it.get("id").getAsString();
+                    out.add(" §f" + it.get("name").getAsString() + " §7– " + (owns(uuid, id) ? "§a✔ gekauft" : "§e" + it.get("preis").getAsInt() + " ⭐ §8/kaufen " + id));
+                }
+                out.add("§7Gekauftes anlegen: §f/titel <id>§7, §f/farbe <id>§7, §f/banner <name>");
+            }
+            case "kaufen" -> {
+                JsonObject it = shopItem(a);
+                if (it == null) { out.add("§7So geht's: §f/kaufen <id> §7– die IDs stehen im §f/shop"); break; }
+                if (owns(uuid, a)) { out.add("§7Das hast du schon."); break; }
+                int price = it.get("preis").getAsInt();
+                if (bal < price) { out.add("§cDafür fehlen dir noch " + (price - bal) + " ⭐."); break; }
+                JsonObject m = modData();
+                JsonArray buys = m.has("buys") ? m.getAsJsonArray("buys") : new JsonArray();
+                JsonObject b = new JsonObject();
+                long t = System.currentTimeMillis();
+                b.addProperty("id", "b" + t + uuid.substring(0, 8));
+                b.addProperty("u", uuid);
+                b.addProperty("item", a);
+                b.addProperty("t", t);
+                buys.add(b);
+                m.add("buys", buys);
+                String art = it.get("art").getAsString();
+                if (art.equals("titel")) sub(sub(m, "equip"), uuid).addProperty("title", a);
+                if (art.equals("farbe")) sub(sub(m, "equip"), uuid).addProperty("color", a);
+                if (art.equals("banner")) sub(m, "banners").addProperty(uuid, it.get("wert").getAsString());
+                sub(m, "names").addProperty(uuid, name);
+                saveModData(m);
+                requestRefresh();
+                out.add("§a✔ Gekauft: §f" + it.get("name").getAsString() + " §7(−" + price + " ⭐, übrig: " + (bal - price) + ")");
+                out.add("§7Ist direkt angelegt und erscheint in ein paar Minuten auf der Seite.");
+            }
+            default -> { // titel / farbe
+                String art = cmd.equals("titel") ? "titel" : "farbe", key = cmd.equals("titel") ? "title" : "color";
+                if (a.isEmpty()) { out.add("§7So geht's: §f/" + cmd + " <id> §7oder §f/" + cmd + " aus§7. Deine: " + ownedOf(uuid, art)); break; }
+                JsonObject m = modData();
+                if (a.equals("aus")) { sub(sub(m, "equip"), uuid).add(key, com.google.gson.JsonNull.INSTANCE); saveModData(m); requestRefresh(); out.add("§a✔ Abgelegt."); break; }
+                JsonObject it = shopItem(a);
+                if (it == null || !it.get("art").getAsString().equals(art)) { out.add("§cUnbekannt. Deine: " + ownedOf(uuid, art)); break; }
+                if (!owns(uuid, a)) { out.add("§cDas musst du erst kaufen: §f/kaufen " + a); break; }
+                sub(sub(m, "equip"), uuid).addProperty(key, a);
+                saveModData(m);
+                requestRefresh();
+                out.add("§a✔ Angelegt: §f" + it.get("name").getAsString());
+            }
+        }
+        return out;
+    }
+
+    static String ownedOf(String uuid, String art) {
+        List<String> l = new ArrayList<>();
+        for (JsonElement e : siteShop.getAsJsonArray("items")) {
+            JsonObject it = e.getAsJsonObject();
+            if (it.get("art").getAsString().equals(art) && owns(uuid, it.get("id").getAsString())) l.add(it.get("id").getAsString());
+        }
+        return l.isEmpty() ? "§7noch keine (§f/shop§7)" : "§f" + String.join(", ", l);
     }
 
     static JsonObject activePoll() {
@@ -758,7 +907,7 @@ public class LiveStats implements ModInitializer {
             body.addProperty("ref", cfg.githubRef);
             JsonObject md = modData();
             md.remove("seen"); // bleibt nur auf dem Server
-            if (siteKey != null && (md.has("records") || md.has("votes") || md.has("places") || md.has("banners"))) {
+            if (siteKey != null && (md.has("records") || md.has("votes") || md.has("places") || md.has("banners") || md.has("buys") || md.has("equip"))) {
                 md.addProperty("server", siteKey);
                 JsonObject in = new JsonObject();
                 in.addProperty("moddata", md.toString());

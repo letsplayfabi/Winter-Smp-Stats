@@ -124,7 +124,16 @@ def save_moddata():
                                       "x": int(o["x"]), "y": int(o.get("y", 64)), "z": int(o["z"]), "dim": o["dim"], "owner": o["owner"]})
             except (ValueError, TypeError, KeyError):
                 continue
-        BAN = {"wald", "ozean", "nether", "end", "schnee", "wueste", "kirsch", "hoehle", "gold", "nacht"}
+        BAN = {"wald", "ozean", "nether", "end", "schnee", "wueste", "kirsch", "hoehle", "gold", "nacht", "sonne", "polar", "lava", "diamant", "regenbogen"}
+        out["buys"] = []
+        for b in (m.get("buys") or [])[-500:]:
+            try:
+                if uu.match(str(b["u"])) and re.fullmatch(r"[a-z0-9_]{1,30}", str(b["item"])):
+                    out["buys"].append({"id": re.sub(r"[^A-Za-z0-9]", "", str(b["id"]))[:40], "u": b["u"], "item": b["item"], "t": int(b["t"])})
+            except (KeyError, ValueError, TypeError):
+                continue
+        out["equip"] = {u: {k2: v2 for k2, v2 in (e or {}).items() if k2 in ("title", "color") and (v2 is None or re.fullmatch(r"[a-z0-9_]{1,30}", str(v2)))}
+                        for u, e in (m.get("equip") or {}).items() if uu.match(u) and isinstance(e, dict)}
         out["banners"] = {u: b for u, b in (m.get("banners") or {}).items() if uu.match(u) and b in BAN}
         d = D / "data" / key
         d.mkdir(parents=True, exist_ok=True)
@@ -504,6 +513,12 @@ def main():
                     sp.write_text(json.dumps(st, ensure_ascii=False, separators=(",", ":")))
     except Exception as e:
         print("Rekorde nicht übernommen:", e)
+    # ⭐ Punkte und Shop
+    try:
+        import shop
+        shop.apply(D, servers, vienna_now().date())
+    except Exception as e:
+        print("Punkte/Shop nicht berechnet:", e)
     # Adventskalender: jeder bekannte Spieler bekommt seine 24 Geschenke (gleiche Geschenke, andere Reihenfolge)
     try:
         import advent
