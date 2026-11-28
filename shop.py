@@ -24,14 +24,13 @@ GESCHENK_MAX = 200     # höchstens so viel pro Geschenk
 
 # (ID, Art, Name, Preis, Wert)  –  Art: titel | farbe | banner
 ARTIKEL = [
-    ("t_sammler", "titel", "⭐ Sternensammler", 50, None),
-    ("t_koch", "titel", "🍰 Kuchenbäcker", 40, None),
-    ("t_eule", "titel", "🦉 Nachteule", 60, None),
-    ("t_glueck", "titel", "🍀 Glückspilz", 60, None),
-    ("t_bergmann", "titel", "⛏️ Meister-Bergmann", 80, None),
-    ("t_bummler", "titel", "🧭 Weltenbummler", 80, None),
-    ("t_drache", "titel", "🐉 Drachenbezwinger", 150, None),
-    ("t_legende", "titel", "👑 Server-Legende", 300, None),
+    ("t_gaffelgamer", "titel", "GaffelGamer", 30, None),
+    ("t_gumbeldumbel", "titel", "GumbelDumbel", 50, None),
+    ("t_rainer", "titel", "Rainer", 60, None),
+    ("t_gooner", "titel", "Gooner", 80, None),
+    ("t_schlotenbummerer", "titel", "Schlotenbummerer", 100, None),
+    ("t_mastergooner", "titel", "Master Gooner", 120, None),
+    ("t_lgfam", "titel", "Lg an die Fam", 300, None),
     ("f_gold", "farbe", "Goldgelb", 60, "#f5c542"),
     ("f_diamant", "farbe", "Diamantblau", 60, "#4ee2ec"),
     ("f_smaragd", "farbe", "Smaragdgrün", 60, "#2ecc71"),
@@ -49,6 +48,35 @@ ARTIKEL = [
     ("e_glitzer", "effekt", "✨ Glitzer-Name", 120, "glitzer"),
     ("e_regenbogen", "effekt", "🌈 Regenbogen-Name", 200, "regenbogen"),
 ]
+# alte IDs → neue IDs (damit schon Gekauftes erhalten bleibt)
+ALIAS = {  # alte IDs → neue IDs (damit schon Gekauftes erhalten bleibt)
+    "t_lavataucher": "t_gaffelgamer",
+    "t_respawn": "t_gumbeldumbel",
+    "t_grabstein": "t_rainer",
+    "t_lebenserwartung": "t_rainer",
+    "t_zombiefutter": "t_gooner",
+    "t_loch": "t_gooner",
+    "t_creeperliebe": "t_schlotenbummerer",
+    "t_organspender": "t_mastergooner",
+    "t_darwin": "t_mastergooner",
+    "t_untot": "t_lgfam",
+    "t_sammler": "t_gumbeldumbel",
+    "t_koch": "t_gaffelgamer",
+    "t_eule": "t_rainer",
+    "t_glueck": "t_rainer",
+    "t_bergmann": "t_gooner",
+    "t_bummler": "t_gooner",
+    "t_drache": "t_mastergooner",
+    "t_legende": "t_lgfam",
+    "t_keksdieb": "t_gaffelgamer",
+    "t_sternenfaenger": "t_gumbeldumbel",
+    "t_nachtwandler": "t_rainer",
+    "t_kleeblatt": "t_rainer",
+    "t_tiefengraeber": "t_gooner",
+    "t_weltenwanderer": "t_gooner",
+    "t_creeperschreck": "t_schlotenbummerer",
+    "t_redstonegenie": "t_mastergooner",
+    "t_drachenfluesterer": "t_mastergooner"}
 ITEM = {a[0]: {"id": a[0], "art": a[1], "name": a[2], "preis": a[3], "wert": a[4]} for a in ARTIKEL}
 
 TOUR_GAMES = ["redstone", "snake", "react", "aim", "catch", "flap", "stack", "bow", "fish", "cart", "mem", "note", "g2048", "hilo"]
@@ -151,13 +179,14 @@ def apply(D, servers, today):
         bal[e["u"]] = bal.get(e["u"], 0) + e["p"]
     owned = {}
     for s in spent.values():
+        s["item"] = ALIAS.get(s.get("item"), s.get("item"))
         if s.get("ok"):
             bal[s["u"]] = bal.get(s["u"], 0) - s["preis"]
             if s["item"] in ITEM:
                 owned.setdefault(s["u"], set()).add(s["item"])
     buys = sorted((b for m in md for b in (m.get("buys") or []) if isinstance(b, dict)), key=lambda b: b.get("t", 0))
     for b in buys:
-        bid, u, it = str(b.get("id", "")), str(b.get("u", "")), ITEM.get(b.get("item"))
+        bid, u, it = str(b.get("id", "")), str(b.get("u", "")), ITEM.get(ALIAS.get(b.get("item"), b.get("item")))
         if not bid or bid in spent or not it:
             continue
         ok = it["id"] not in owned.get(u, set()) and bal.get(u, 0) >= it["preis"]
@@ -211,7 +240,7 @@ def apply(D, servers, today):
     equip = {}
     for m in md:
         for u, e in (m.get("equip") or {}).items():
-            equip.setdefault(u, {}).update(e or {})
+            equip.setdefault(u, {}).update({k2: ALIAS.get(v2, v2) for k2, v2 in (e or {}).items()})
     lp.write_text(json.dumps(L, ensure_ascii=False, separators=(",", ":")))
 
     log = {}
