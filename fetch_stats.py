@@ -51,6 +51,38 @@ def level_name(sid):
     return "world"
 
 
+LAST_WORLD = {}
+
+
+def maybe_map(sv, sid, ov):
+    """Zeichnet die Weltkarte neu – alle 7 Tage (overrides.mapEvery) oder wenn im Admin angefordert."""
+    if not sid or (ov.get("worldmap") or {}).get("enabled") is False:
+        return
+    idx = jl(D / "map" / sv["key"] / "index.json", {})
+    cfg = ov.get("worldmap") or {}
+    last = idx.get("time", "")
+    every = float(cfg.get("every", 7))
+    due = not last or datetime.now(timezone.utc) - datetime.fromisoformat(last) > timedelta(days=every)
+    if cfg.get("request", "") > last:
+        due = True
+    if not due:
+        return
+    try:
+        import worldmap
+    except ImportError as e:
+        print("  Weltkarte übersprungen (Pillow fehlt?):", e)
+        return
+    world = LAST_WORLD.get(sid) or level_name(sid)
+    rd = f"{world}/region"
+    try:
+        kids = (json.loads(remote(sid, f"info/{rd}")).get("data") or {}).get("children") or []
+    except Exception as e:
+        print("  Weltkarte: Region-Ordner nicht lesbar:", e)
+        return
+    print(f"{sv['name']}: zeichne Weltkarte aus {len(kids)} Region-Dateien …")
+    worldmap.build(D, lambda: [c["name"] for c in kids if c.get("size", 1) > 0], lambda n: remote(sid, f"data/{rd}/{n}"), sv["key"])
+
+
 def load(local, sid, worlds):
     dirs = [f"{w}/{sub}" for w in worlds for sub in ("players/stats", "stats")]  # players/stats ab 26.1
     if local:
@@ -73,6 +105,7 @@ def load(local, sid, worlds):
                 break
         files = {c["name"][:-5]: json.loads(remote(sid, f"data/{x}/{c['name']}"))
                  for c in children if c["name"].endswith(".json")}
+        LAST_WORLD[sid] = x.split("/")[0]
         try:
             users = json.loads(remote(sid, "data/usercache.json"))
         except Exception as e:
@@ -132,7 +165,24 @@ def save_moddata():
                     out["buys"].append({"id": re.sub(r"[^A-Za-z0-9]", "", str(b["id"]))[:40], "u": b["u"], "item": b["item"], "t": int(b["t"])})
             except (KeyError, ValueError, TypeError):
                 continue
-        out["equip"] = {u: {k2: v2 for k2, v2 in (e or {}).items() if k2 in ("title", "color") and (v2 is None or re.fullmatch(r"[a-z0-9_]{1,30}", str(v2)))}
+        def lst(name, keys, n=500):
+            r = []
+            for x in (m.get(name) or [])[-n:]:
+                try:
+                    o = {"id": re.sub(r"[^A-Za-z0-9]", "", str(x["id"]))[:40], "u": x["u"], "t": int(x["t"])}
+                    if not uu.match(str(x["u"])):
+                        continue
+                    for k2, typ in keys.items():
+                        o[k2] = typ(x[k2])
+                    r.append(o)
+                except (KeyError, ValueError, TypeError):
+                    continue
+            return r
+        out["gifts"] = [g for g in lst("gifts", {"to": str, "amt": int, "from": lambda v: re.sub(r"[^A-Za-z0-9_]", "", str(v))[:16]}) if uu.match(g["to"])]
+        out["bets"] = [b for b in lst("bets", {"srv": str, "week": str, "on": str, "amt": int}) if uu.match(b["on"]) and re.fullmatch(r"\d{4}-W\d{2}", b["week"])]
+        out["som"] = {mo: {v: t for v, t in V.items() if uu.match(v) and uu.match(str(t))} for mo, V in (m.get("som") or {}).items() if re.fullmatch(r"\d{4}-\d{2}", mo) and isinstance(V, dict)}
+        out["likes"] = {gid: [u for u in L if uu.match(str(u))][:500] for gid, L in (m.get("likes") or {}).items() if re.fullmatch(r"[A-Za-z0-9]{1,40}", gid) and isinstance(L, list)}
+        out["equip"] = {u: {k2: v2 for k2, v2 in (e or {}).items() if k2 in ("title", "color", "frame", "fx") and (v2 is None or re.fullmatch(r"[a-z0-9_]{1,30}", str(v2)))}
                         for u, e in (m.get("equip") or {}).items() if uu.match(u) and isinstance(e, dict)}
         out["banners"] = {u: b for u, b in (m.get("banners") or {}).items() if uu.match(u) and b in BAN}
         d = D / "data" / key
@@ -411,6 +461,10 @@ def process(sv, local, first):
     worlds = list(dict.fromkeys([w, "world"]))
     print(f"{sv['name']}: suche Statistiken in Welt-Ordner {worlds}")
     files, names = load(base, sid, worlds)
+    old = jl(D / "data" / sv["key"] / "stats.json", {})
+    if not files and old.get("players"):
+        # z. B. Server ausgeschaltet: lieber die letzten bekannten Werte behalten als alles zu löschen
+        raise RuntimeError("keine Statistik-Dateien gefunden – die alten Werte bleiben erhalten (Server aus?)")
     players = [summarize(u, raw, names.get(u.lower()) or mojang(u) or u[:8]) for u, raw in files.items()]
     for p in players:
         p["ch"] = CH.compute(files[p["uuid"]])
@@ -455,6 +509,11 @@ def process(sv, local, first):
         activity(out, players)
     except Exception as e:
         print("Heatmap nicht aktualisiert:", e)
+    try:
+        if not local:
+            maybe_map(sv, sid, jl(D / "overrides.json", {}))
+    except Exception as e:
+        print("Weltkarte nicht gezeichnet:", e)
     ov = jl(D / "overrides.json", {})
     extra = {}
     for name, fn in (("bingo", bingo), ("streaks", streaks)):
@@ -536,7 +595,9 @@ def main():
         if f.stem not in used:
             f.unlink()
     if failed:
-        sys.exit(1)
+        print(f"Achtung: nicht aktualisiert: {', '.join(failed)} – dort bleiben die letzten Werte stehen.")
+        if len(failed) == len(servers):
+            sys.exit(1)  # nur abbrechen, wenn GAR nichts geklappt hat
 
 
 if __name__ == "__main__":

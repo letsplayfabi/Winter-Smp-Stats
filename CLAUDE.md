@@ -77,6 +77,13 @@ Sprache: Antworte immer auf Deutsch. Der Besitzer ist kein Profi-Entwickler – 
 - `shop.py`: VERDIENEN (Punkte-Regeln) und ARTIKEL (Titel, Namensfarben, exklusive Banner). `apply()` läuft in fetch_stats und führt das Kassenbuch `docs/data/points.json` (jede Gutschrift/jeder Kauf mit eindeutigem Schlüssel, also nie doppelt). Schreibt `shop` (bal, owned, title, color, log) in jeden Spieler der stats.json und `docs/data/shop.json` (Katalog + Regeln) für Mod und Seite.
 - Mod: `/punkte`, `/shop`, `/kaufen <id>`, `/titel <id|aus>`, `/farbe <id|aus>`; Käufe/Ausrüstung in moddata `buys`/`equip`. Die Seite (fetch) prüft den Kontostand nochmal – zu teure Käufe werden abgelehnt. Exklusive Banner (sonne, polar, lava, diamant, regenbogen) nur wenn gekauft; die 10 alten Banner bleiben gratis.
 
+## Weltkarte, Wetten, Zeitung, Server-Start, Geschenke, Rahmen/Effekte, Likes, Spieler des Monats
+- `worldmap.py`: liest Region-Dateien (.mca, eigener Mini-NBT-Leser), zeichnet pro Region eine 512×512-PNG nach `docs/map/<server>/overworld/` + `index.json`. Aufruf aus fetch_stats (`maybe_map`) alle `overrides.worldmap.every` Tage oder wenn `worldmap.request` neuer ist als die letzte Karte. Braucht Pillow (Workflow installiert es VOR fetch_stats). Die Karte auf der Seite legt die Kacheln unter Orte/Gitter (Weltkoordinaten = SVG-Koordinaten).
+- `start_server.py` + `.github/workflows/server-start.yml` (Eingabe `server` = Schlüssel): startet einen ausgeschalteten exaroton-Server. Admin-Knopf „▶️ … starten“.
+- shop.py zusätzlich: Wetten (`bets`, max WETTE_MAX, Auszahlung Einsatz×WETTE_BONUS + Anteil der falschen Tipps, sonst Erstattung), Geschenke (`gifts`), Spieler des Monats (`som`, +50 ⭐ für abgeschlossene Monate), Artikel-Arten `rahmen` und `effekt` (equip `frame`/`fx`). ACHTUNG beim Ändern: in `apply()` keine Variablen L, V, earned, spent, bal neu belegen.
+- Mod-Befehle: `/wette Name Punkte`, `/schenken Name Punkte`, `/sdm Name`, `/like Nr`, `/rahmen id`, `/effekt id`. Galerie-Nummer = Position nach `id` sortiert (Seite und Mod gleich).
+- Reiter „📰 Zeitung“ (paperView): rein im Browser aus stats.json + snapshots (letzte 7 Tage).
+
 ## Nur im Browser (index.html)
 - Spielerkarte: Knopf „📸 Als Bild teilen“ im Profil zeichnet ein 1080×1350-PNG per Canvas (Teilen über navigator.share oder Herunterladen).
 - Saison-Deko: `overrides.deco` = auto | winter | halloween | newyear | off; Besucher können sie in den Einstellungen abschalten; bei „weniger Bewegung“ im System automatisch aus.

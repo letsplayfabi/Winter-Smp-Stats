@@ -16,7 +16,11 @@ VERDIENEN = {
     "tag_online": 2,            # pro Tag mit mindestens 5 Minuten Spielzeit
     "serie": {7: 10, 14: 15, 30: 30, 50: 50, 100: 100},
     "turnier": 40,              # Turnier der Woche gewonnen
+    "spieler_des_monats": 50,
 }
+WETTE_MAX = 100        # höchster Einsatz pro Wette
+WETTE_BONUS = 1.5      # richtige Tipps: Einsatz × 1,5 + Anteil am Topf der falschen Tipps
+GESCHENK_MAX = 200     # höchstens so viel pro Geschenk
 
 # (ID, Art, Name, Preis, Wert)  –  Art: titel | farbe | banner
 ARTIKEL = [
@@ -39,6 +43,11 @@ ARTIKEL = [
     ("b_lava", "banner", "🌋 Lava", 70, "lava"),
     ("b_diamant", "banner", "💎 Diamant", 100, "diamant"),
     ("b_regenbogen", "banner", "🌈 Regenbogen", 150, "regenbogen"),
+    ("r_gold", "rahmen", "🥇 Goldrahmen", 250, "gold"),
+    ("r_diamant", "rahmen", "💎 Diamantrahmen", 400, "diamant"),
+    ("r_netherit", "rahmen", "⬛ Netheritrahmen", 600, "netherit"),
+    ("e_glitzer", "effekt", "✨ Glitzer-Name", 120, "glitzer"),
+    ("e_regenbogen", "effekt", "🌈 Regenbogen-Name", 200, "regenbogen"),
 ]
 ITEM = {a[0]: {"id": a[0], "art": a[1], "name": a[2], "preis": a[3], "wert": a[4]} for a in ARTIKEL}
 
@@ -116,8 +125,27 @@ def apply(D, servers, today):
     for mon, u, game in _tour_winners(D, servers, today):
         gut(f"tour:{mon}", u, V["turnier"], f"Turnier der Woche gewonnen ({game})")
 
-    # Käufe und Ausrüstung von der Mod (alle Server, nach Zeit sortiert)
+    # Spieler des Monats (abgeschlossene Monate)
     md = [_jl(D / "data" / sv["key"] / "moddata.json", {}) for sv in servers]
+    month = today.strftime("%Y-%m")
+    som_votes = {}
+    for m in md:
+        for mo, VV in (m.get("som") or {}).items():
+            som_votes.setdefault(mo, {}).update(VV)
+    som_win = {}
+    for mo, VV in som_votes.items():
+        cnt = {}
+        for voter, t in VV.items():
+            if t != voter:
+                cnt[t] = cnt.get(t, 0) + 1
+        if cnt:
+            top = max(cnt.values())
+            som_win[mo] = sorted(u for u, c in cnt.items() if c == top)
+            if mo < month:
+                for u in som_win[mo]:
+                    gut(f"som:{mo}:{u}", u, VERDIENEN["spieler_des_monats"], f"Spieler des Monats {mo[5:]}/{mo[:4]}")
+
+    # Käufe und Ausrüstung von der Mod (alle Server, nach Zeit sortiert)
     bal = {}
     for e in earned.values():
         bal[e["u"]] = bal.get(e["u"], 0) + e["p"]
@@ -125,7 +153,8 @@ def apply(D, servers, today):
     for s in spent.values():
         if s.get("ok"):
             bal[s["u"]] = bal.get(s["u"], 0) - s["preis"]
-            owned.setdefault(s["u"], set()).add(s["item"])
+            if s["item"] in ITEM:
+                owned.setdefault(s["u"], set()).add(s["item"])
     buys = sorted((b for m in md for b in (m.get("buys") or []) if isinstance(b, dict)), key=lambda b: b.get("t", 0))
     for b in buys:
         bid, u, it = str(b.get("id", "")), str(b.get("u", "")), ITEM.get(b.get("item"))
@@ -136,6 +165,49 @@ def apply(D, servers, today):
         if ok:
             bal[u] = bal.get(u, 0) - it["preis"]
             owned.setdefault(u, set()).add(it["id"])
+    # Geschenke: /schenken Name Betrag
+    gifts = sorted((g for m in md for g in (m.get("gifts") or []) if isinstance(g, dict)), key=lambda g: g.get("t", 0))
+    for g in gifts:
+        gid, u, to, amt = str(g.get("id", "")), str(g.get("u", "")), str(g.get("to", "")), int(g.get("amt", 0))
+        if not gid or gid in spent:
+            continue
+        ok = 0 < amt <= GESCHENK_MAX and to != u and bal.get(u, 0) >= amt
+        spent[gid] = {"u": u, "item": "geschenk", "preis": amt, "ok": ok, "t": now}
+        if ok:
+            bal[u] = bal.get(u, 0) - amt
+            earned[f"gift:{gid}"] = {"u": to, "p": amt, "txt": "Geschenk von " + str(g.get("from", "jemandem")), "t": now}
+            bal[to] = bal.get(to, 0) + amt
+    # Wetten auf die Wochen-Challenge: /wette Name Betrag
+    bets = sorted((b for m in md for b in (m.get("bets") or []) if isinstance(b, dict)), key=lambda b: b.get("t", 0))
+    for b in bets:
+        bid, u, amt = str(b.get("id", "")), str(b.get("u", "")), int(b.get("amt", 0))
+        if not bid or bid in spent:
+            continue
+        dup = any(s.get("ok") and s.get("item") == "wette" and s["u"] == u and s.get("srv") == b.get("srv") and s.get("week") == b.get("week") for s in spent.values())
+        ok = 0 < amt <= WETTE_MAX and not dup and bal.get(u, 0) >= amt
+        spent[bid] = {"u": u, "item": "wette", "preis": amt, "ok": ok, "t": now, "srv": b.get("srv"), "week": b.get("week"), "on": b.get("on")}
+        if ok:
+            bal[u] = bal.get(u, 0) - amt
+    hist = {sv["key"]: {h["week"]: h for h in _jl(D / "data" / sv["key"] / "challenge.json", {}).get("history") or []} for sv in servers}
+    groups = {}
+    for bid, s in spent.items():
+        if s.get("item") == "wette" and s.get("ok") and f"betpay:{bid}" not in earned:
+            h = hist.get(s.get("srv"), {}).get(s.get("week"))
+            if h:
+                groups.setdefault((s["srv"], s["week"]), []).append((bid, s, (h.get("ranking") or [[None]])[0][0]))
+    for (srv, wk), GL in groups.items():
+        right = [x for x in GL if x[1]["on"] == x[2]]
+        lost = sum(x[1]["preis"] for x in GL if x[1]["on"] != x[2])
+        tot = sum(x[1]["preis"] for x in right)
+        for bid, s, win in GL:
+            if not right:
+                pay, txt = s["preis"], f"Wette {wk} erstattet (niemand lag richtig)"
+            elif s["on"] == win:
+                pay, txt = round(s["preis"] * WETTE_BONUS + lost * s["preis"] / tot), f"Wette {wk} gewonnen!"
+            else:
+                pay, txt = 0, f"Wette {wk} verloren"
+            earned[f"betpay:{bid}"] = {"u": s["u"], "p": pay, "txt": txt, "t": now}
+            bal[s["u"]] = bal.get(s["u"], 0) + pay
     equip = {}
     for m in md:
         for u, e in (m.get("equip") or {}).items():
@@ -151,7 +223,10 @@ def apply(D, servers, today):
         e = equip.get(u, {})
         t = e.get("title") if e.get("title") in own and e["title"] in ITEM and ITEM[e["title"]]["art"] == "titel" else None
         c = e.get("color") if e.get("color") in own and e["color"] in ITEM and ITEM[e["color"]]["art"] == "farbe" else None
+        fr = e.get("frame") if e.get("frame") in own and e["frame"] in ITEM and ITEM[e["frame"]]["art"] == "rahmen" else None
+        fx = e.get("fx") if e.get("fx") in own and e["fx"] in ITEM and ITEM[e["fx"]]["art"] == "effekt" else None
         shop[u] = {"bal": bal.get(u, 0), "owned": sorted(i for i in own if i in ITEM), "title": ITEM[t]["name"] if t else None, "color": ITEM[c]["wert"] if c else None,
+                   "frame": ITEM[fr]["wert"] if fr else None, "fx": ITEM[fx]["wert"] if fx else None,
                    "log": [{"p": x["p"], "txt": x["txt"], "t": x["t"]} for x in sorted(log.get(u, []), key=lambda x: x["t"])[-8:]]}
     for sv in servers:
         sp = D / "data" / sv["key"] / "stats.json"
@@ -161,4 +236,14 @@ def apply(D, servers, today):
                 p["shop"] = shop.get(p["uuid"], {"bal": 0, "owned": []})
             st["shopSeen"] = max([b.get("t", 0) for b in buys] or [0])
             sp.write_text(json.dumps(st, ensure_ascii=False, separators=(",", ":")))
-    (D / "data" / "shop.json").write_text(json.dumps({"items": list(ITEM.values()), "earn": V}, ensure_ascii=False, separators=(",", ":")))
+    pot = {}
+    for bid, s in spent.items():
+        if s.get("item") == "wette" and s.get("ok") and f"betpay:{bid}" not in earned:
+            g = pot.setdefault(f"{s['srv']}:{s['week']}", {})
+            g[s["on"]] = g.get(s["on"], 0) + s["preis"]
+    som_now = {}
+    for voter, t in (som_votes.get(month) or {}).items():
+        if t != voter:
+            som_now[t] = som_now.get(t, 0) + 1
+    (D / "data" / "shop.json").write_text(json.dumps({"items": list(ITEM.values()), "earn": V, "betMax": WETTE_MAX, "betBonus": WETTE_BONUS, "giftMax": GESCHENK_MAX,
+                                                      "pot": pot, "som": som_win, "somNow": som_now, "month": month}, ensure_ascii=False, separators=(",", ":")))

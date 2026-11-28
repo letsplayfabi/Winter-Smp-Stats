@@ -138,8 +138,8 @@ public class LiveStats implements ModInitializer {
     }
 
     // ---------- Befehle im Spiel ----------
-    static final String[] COMMANDS = {"bingo", "challenge", "serie", "advent", "seite", "rekord", "vote", "ort", "seen", "banner", "punkte", "shop", "kaufen", "titel", "farbe"};
-    static volatile JsonObject siteStats, siteAdvent, siteOv, siteShop;
+    static final String[] COMMANDS = {"bingo", "challenge", "serie", "advent", "seite", "rekord", "vote", "ort", "seen", "banner", "punkte", "shop", "kaufen", "titel", "farbe", "rahmen", "effekt", "wette", "schenken", "like", "sdm"};
+    static volatile JsonObject siteStats, siteAdvent, siteOv, siteShop, siteGallery;
     static volatile String siteKey;
     static final Path CLAIMS = FabricLoader.getInstance().getConfigDir().resolve("livestats-advent.json");
     static final ZoneId VIENNA = ZoneId.of("Europe/Vienna");
@@ -185,6 +185,10 @@ public class LiveStats implements ModInitializer {
             } catch (Exception ignored) {
             }
             try {
+                siteGallery = JsonParser.parseString(httpGet(base + "gallery.json")).getAsJsonObject();
+            } catch (Exception ignored) {
+            }
+            try {
                 siteShop = JsonParser.parseString(httpGet(base + "data/shop.json")).getAsJsonObject();
             } catch (Exception ignored) {
             }
@@ -214,7 +218,9 @@ public class LiveStats implements ModInitializer {
     /** Wird von Compat im Server-Thread aufgerufen; gibt die Chat-Zeilen zurück. */
     static List<String> command(String cmd, String arg, String uuid, String name, Object player, double[] pos, String dim) {
         if (cmd.equals("ort")) return ort(arg, uuid, name, pos, dim);
-        if (cmd.equals("punkte") || cmd.equals("shop") || cmd.equals("kaufen") || cmd.equals("titel") || cmd.equals("farbe")) return shop(cmd, arg, uuid, name);
+        if (cmd.equals("punkte") || cmd.equals("shop") || cmd.equals("kaufen") || cmd.equals("titel") || cmd.equals("farbe") || cmd.equals("rahmen") || cmd.equals("effekt")) return shop(cmd, arg, uuid, name);
+        if (cmd.equals("wette") || cmd.equals("schenken") || cmd.equals("sdm")) return social(cmd, arg, uuid, name);
+        if (cmd.equals("like")) return like(arg, uuid, name);
         if (cmd.equals("seen")) return seen(arg);
         if (cmd.equals("banner")) return banner(arg, uuid, name);
         if (cmd.equals("rekord")) return rekord(arg, uuid, name);
@@ -223,7 +229,7 @@ public class LiveStats implements ModInitializer {
         String site = siteUrl();
         if (cmd.equals("seite")) {
             out.add("§b" + (site.isEmpty() ? "Keine Seite eingestellt." : site));
-            out.add("§7Befehle: §f/bingo /challenge /serie /advent /vote /rekord /ort /seen /banner /punkte /shop");
+            out.add("§7Befehle: §f/bingo /challenge /serie /advent /vote /rekord /ort /seen /banner /punkte /shop /wette /schenken /like /sdm");
             return out;
         }
         if (cmd.equals("advent")) return advent(uuid, player);
@@ -658,6 +664,13 @@ public class LiveStats implements ModInitializer {
             JsonObject it = shopItem(b.get("item").getAsString());
             if (it != null) bal -= it.get("preis").getAsInt();
         }
+        long seen = siteStats != null && siteStats.has("shopSeen") ? siteStats.get("shopSeen").getAsLong() : 0;
+        JsonObject m = modData();
+        for (String k : new String[]{"bets", "gifts"})
+            if (m.has(k)) for (JsonElement e : m.getAsJsonArray(k)) {
+                JsonObject b = e.getAsJsonObject();
+                if (b.get("u").getAsString().equals(uuid) && b.get("t").getAsLong() > seen) bal -= b.get("amt").getAsInt();
+            }
         return bal;
     }
 
@@ -686,11 +699,11 @@ public class LiveStats implements ModInitializer {
                 for (JsonElement e : siteShop.getAsJsonArray("items")) {
                     JsonObject it = e.getAsJsonObject();
                     String art = it.get("art").getAsString();
-                    if (!art.equals(last)) { out.add(art.equals("titel") ? "§bTitel:" : art.equals("farbe") ? "§bNamensfarben:" : "§bBanner:"); last = art; }
+                    if (!art.equals(last)) { out.add(art.equals("titel") ? "§bTitel:" : art.equals("farbe") ? "§bNamensfarben:" : art.equals("rahmen") ? "§bProfil-Rahmen:" : art.equals("effekt") ? "§bNamens-Effekte:" : "§bBanner:"); last = art; }
                     String id = it.get("id").getAsString();
                     out.add(" §f" + it.get("name").getAsString() + " §7– " + (owns(uuid, id) ? "§a✔ gekauft" : "§e" + it.get("preis").getAsInt() + " ⭐ §8/kaufen " + id));
                 }
-                out.add("§7Gekauftes anlegen: §f/titel <id>§7, §f/farbe <id>§7, §f/banner <name>");
+                out.add("§7Gekauftes anlegen: §f/titel /farbe /rahmen /effekt <id>§7, §f/banner <name>");
             }
             case "kaufen" -> {
                 JsonObject it = shopItem(a);
@@ -711,6 +724,8 @@ public class LiveStats implements ModInitializer {
                 String art = it.get("art").getAsString();
                 if (art.equals("titel")) sub(sub(m, "equip"), uuid).addProperty("title", a);
                 if (art.equals("farbe")) sub(sub(m, "equip"), uuid).addProperty("color", a);
+                if (art.equals("rahmen")) sub(sub(m, "equip"), uuid).addProperty("frame", a);
+                if (art.equals("effekt")) sub(sub(m, "equip"), uuid).addProperty("fx", a);
                 if (art.equals("banner")) sub(m, "banners").addProperty(uuid, it.get("wert").getAsString());
                 sub(m, "names").addProperty(uuid, name);
                 saveModData(m);
@@ -719,7 +734,7 @@ public class LiveStats implements ModInitializer {
                 out.add("§7Ist direkt angelegt und erscheint in ein paar Minuten auf der Seite.");
             }
             default -> { // titel / farbe
-                String art = cmd.equals("titel") ? "titel" : "farbe", key = cmd.equals("titel") ? "title" : "color";
+                String art = cmd, key = cmd.equals("titel") ? "title" : cmd.equals("farbe") ? "color" : cmd.equals("rahmen") ? "frame" : "fx";
                 if (a.isEmpty()) { out.add("§7So geht's: §f/" + cmd + " <id> §7oder §f/" + cmd + " aus§7. Deine: " + ownedOf(uuid, art)); break; }
                 JsonObject m = modData();
                 if (a.equals("aus")) { sub(sub(m, "equip"), uuid).add(key, com.google.gson.JsonNull.INSTANCE); saveModData(m); requestRefresh(); out.add("§a✔ Abgelegt."); break; }
@@ -732,6 +747,124 @@ public class LiveStats implements ModInitializer {
                 out.add("§a✔ Angelegt: §f" + it.get("name").getAsString());
             }
         }
+        return out;
+    }
+
+    /** Spieler auf diesem Server per Name finden (aus den Seitendaten). */
+    static String[] findPlayer(String n) {
+        if (siteStats == null || n == null) return null;
+        for (JsonElement e : siteStats.getAsJsonArray("players")) {
+            JsonObject p = e.getAsJsonObject();
+            if (p.get("name").getAsString().equalsIgnoreCase(n.trim())) return new String[]{p.get("uuid").getAsString(), p.get("name").getAsString()};
+        }
+        return null;
+    }
+
+    static synchronized List<String> social(String cmd, String arg, String uuid, String name) {
+        List<String> out = new ArrayList<>();
+        if (siteStats == null || siteShop == null) { EX.execute(LiveStats::loadSite); out.add("§7Wird gerade geladen – versuch es gleich nochmal."); return out; }
+        String[] a = (arg == null ? "" : arg.trim()).split("\\s+");
+        JsonObject m = modData();
+        long t = System.currentTimeMillis();
+        if (cmd.equals("sdm")) {
+            String month = LocalDate.now(VIENNA).toString().substring(0, 7);
+            JsonObject votes = sub(sub(m, "som"), month);
+            if (a[0].isEmpty()) {
+                out.add("§6§l✦ Spieler des Monats §r§7– stimm für jemanden ab, der diesen Monat toll war!");
+                out.add("§f/sdm <Name> §7(nicht für dich selbst, du kannst deine Stimme ändern)");
+                if (votes.has(uuid)) out.add("§7Deine Stimme geht gerade an jemanden – ändern mit §f/sdm <Name>");
+                return out;
+            }
+            String[] p = findPlayer(a[0]);
+            if (p == null) { out.add("§cSpieler „" + a[0] + "“ nicht gefunden (genauer Minecraft-Name)."); return out; }
+            if (p[0].equals(uuid)) { out.add("§cFür dich selbst geht nicht."); return out; }
+            votes.addProperty(uuid, p[0]);
+            saveModData(m);
+            requestRefresh();
+            out.add("§a✔ Deine Stimme für den Spieler des Monats: §f" + p[1]);
+            return out;
+        }
+        int bal = balance(uuid);
+        if (a.length < 2 || !a[1].matches("\\d+")) {
+            if (cmd.equals("wette")) {
+                JsonObject c = obj(siteStats, "challenge");
+                out.add("§6§l⚄ Wetten §r§7– tippe, wer die Wochen-Challenge gewinnt" + (c != null ? " (§f" + c.get("label").getAsString() + "§7)" : ""));
+                out.add("§f/wette <Name> <Punkte> §7– max. " + siteShop.get("betMax").getAsInt() + " ⭐, eine Wette pro Woche, bis Freitag");
+                out.add("§7Richtig getippt: Einsatz × " + siteShop.get("betBonus").getAsString().replace(".", ",") + " plus Anteil am Topf der falschen Tipps. Liegt niemand richtig, gibt's alles zurück.");
+            } else out.add("§7So geht's: §f/schenken <Name> <Punkte> §7(max. " + siteShop.get("giftMax").getAsInt() + " ⭐). Du hast §e" + bal + " ⭐");
+            return out;
+        }
+        String[] p = findPlayer(a[0]);
+        int amt = Integer.parseInt(a[1]);
+        if (p == null) { out.add("§cSpieler „" + a[0] + "“ nicht gefunden (genauer Minecraft-Name)."); return out; }
+        if (amt <= 0) { out.add("§cBitte mindestens 1 ⭐."); return out; }
+        if (amt > bal) { out.add("§cDu hast nur " + bal + " ⭐."); return out; }
+        JsonObject o = new JsonObject();
+        o.addProperty("id", (cmd.equals("wette") ? "w" : "g") + t + uuid.substring(0, 8));
+        o.addProperty("u", uuid);
+        o.addProperty("t", t);
+        o.addProperty("amt", amt);
+        if (cmd.equals("schenken")) {
+            if (p[0].equals(uuid)) { out.add("§cDir selbst kannst du nichts schenken."); return out; }
+            if (amt > siteShop.get("giftMax").getAsInt()) { out.add("§cHöchstens " + siteShop.get("giftMax").getAsInt() + " ⭐ pro Geschenk."); return out; }
+            o.addProperty("to", p[0]);
+            o.addProperty("from", name);
+            JsonArray g = m.has("gifts") ? m.getAsJsonArray("gifts") : new JsonArray();
+            g.add(o);
+            m.add("gifts", g);
+            out.add("§a✔ Du schenkst §f" + p[1] + " §e" + amt + " ⭐§a – kommt in ein paar Minuten an.");
+        } else {
+            JsonObject c = obj(siteStats, "challenge");
+            if (c == null) { out.add("§7Gerade läuft keine Wochen-Challenge."); return out; }
+            if (LocalDate.now(VIENNA).getDayOfWeek().getValue() > 5) { out.add("§cWetten sind nur Montag bis Freitag möglich."); return out; }
+            if (amt > siteShop.get("betMax").getAsInt()) { out.add("§cHöchstens " + siteShop.get("betMax").getAsInt() + " ⭐ pro Wette."); return out; }
+            String wk = c.get("week").getAsString();
+            JsonArray bets = m.has("bets") ? m.getAsJsonArray("bets") : new JsonArray();
+            for (JsonElement e : bets) {
+                JsonObject b = e.getAsJsonObject();
+                if (b.get("u").getAsString().equals(uuid) && b.get("week").getAsString().equals(wk) && b.get("srv").getAsString().equals(siteKey)) { out.add("§cDu hast diese Woche schon gewettet."); return out; }
+            }
+            o.addProperty("srv", siteKey);
+            o.addProperty("week", wk);
+            o.addProperty("on", p[0]);
+            bets.add(o);
+            m.add("bets", bets);
+            out.add("§a✔ Wette: §e" + amt + " ⭐ §aauf §f" + p[1] + " §7(" + c.get("label").getAsString() + "). Auswertung am Montag.");
+        }
+        sub(m, "names").addProperty(uuid, name);
+        saveModData(m);
+        requestRefresh();
+        return out;
+    }
+
+    static synchronized List<String> like(String arg, String uuid, String name) {
+        List<String> out = new ArrayList<>();
+        JsonObject g = siteGallery;
+        if (g == null || !g.has("items")) { EX.execute(LiveStats::loadSite); out.add("§7Die Galerie wird geladen – versuch es gleich nochmal."); return out; }
+        List<JsonObject> items = new ArrayList<>();
+        for (JsonElement e : g.getAsJsonArray("items")) items.add(e.getAsJsonObject());
+        items.sort((x, y) -> x.get("id").getAsString().compareTo(y.get("id").getAsString()));
+        String a = arg == null ? "" : arg.trim();
+        if (!a.matches("\\d+")) {
+            out.add("§b§l❤ Galerie-Likes §r§7– die Nummer steht auf der Seite bei jedem Bild.");
+            out.add("§f/like <Nummer> §7(nochmal = Like zurücknehmen). Es gibt " + items.size() + " Bilder.");
+            return out;
+        }
+        int nr = Integer.parseInt(a);
+        if (nr < 1 || nr > items.size()) { out.add("§cBild Nr. " + nr + " gibt es nicht (1–" + items.size() + ")."); return out; }
+        JsonObject it = items.get(nr - 1);
+        JsonObject m = modData();
+        JsonObject likes = sub(m, "likes");
+        String gid = it.get("id").getAsString();
+        JsonArray l = likes.has(gid) ? likes.getAsJsonArray(gid) : new JsonArray();
+        int idx = -1;
+        for (int i = 0; i < l.size(); i++) if (l.get(i).getAsString().equals(uuid)) idx = i;
+        String title = it.has("title") && !it.get("title").getAsString().isEmpty() ? it.get("title").getAsString() : "Bild " + nr;
+        if (idx >= 0) { l.remove(idx); out.add("§7Like für „" + title + "“ zurückgenommen."); }
+        else { l.add(uuid); out.add("§a❤ Du magst „" + title + "“"); }
+        likes.add(gid, l);
+        saveModData(m);
+        requestRefresh();
         return out;
     }
 
@@ -907,7 +1040,7 @@ public class LiveStats implements ModInitializer {
             body.addProperty("ref", cfg.githubRef);
             JsonObject md = modData();
             md.remove("seen"); // bleibt nur auf dem Server
-            if (siteKey != null && (md.has("records") || md.has("votes") || md.has("places") || md.has("banners") || md.has("buys") || md.has("equip"))) {
+            if (siteKey != null && (md.has("records") || md.has("votes") || md.has("places") || md.has("banners") || md.has("buys") || md.has("equip") || md.has("bets") || md.has("gifts") || md.has("som") || md.has("likes"))) {
                 md.addProperty("server", siteKey);
                 JsonObject in = new JsonObject();
                 in.addProperty("moddata", md.toString());

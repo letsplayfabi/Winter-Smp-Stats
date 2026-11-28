@@ -129,11 +129,20 @@ dialog#gl{max-width:min(1100px,96vw);width:96%}#glc img{width:100%;max-height:70
 .grec{margin-top:6px;font-size:13px}.grec b{color:var(--fg)}
 .chal.tour{border-left-color:#e9bc57;margin-bottom:18px}.tour .chk{color:#e9bc57}.tour p{margin:4px 0}
 .ph.bn h2,.ph.bn p,.ph.bn div{text-shadow:0 1px 3px rgba(0,0,0,.55)}.ph.bn .ex,.ph.bn small{color:rgba(255,255,255,.88)!important}
+.chal.sm{border-left-color:#f5c542}.sm .chk{color:#f5c542}
+.fx-glitzer{background:linear-gradient(100deg,#f5c542 35%,#fffbe6 50%,#f5c542 65%);background-size:250% 100%;-webkit-background-clip:text;background-clip:text;color:transparent!important;animation:fxs 2.6s linear infinite}
+.fx-regenbogen{background:linear-gradient(90deg,#ff4d4d,#ffa94d,#ffe14d,#5ee06a,#4dc9ff,#8a6dff,#ff4d4d);background-size:300% 100%;-webkit-background-clip:text;background-clip:text;color:transparent!important;animation:fxs 4s linear infinite}
+@keyframes fxs{from{background-position:100% 0}to{background-position:-100% 0}}@media(prefers-reduced-motion:reduce){.fx-glitzer,.fx-regenbogen{animation:none}}
+.paper{background:#f4efe1;color:#1d1a14;border-radius:12px;padding:22px 24px;font-family:Georgia,"Times New Roman",serif;margin-top:14px;box-shadow:0 4px 18px rgba(0,0,0,.35)}
+.paper .ex,.paper .hmi{color:#5a5345!important}.pmast{text-align:center;border-bottom:3px double #1d1a14;padding-bottom:10px;margin-bottom:14px}.pmast h1{font-size:clamp(26px,6vw,42px);margin:6px 0;letter-spacing:1px;text-transform:none}
+.pdate{font-size:12px;text-transform:uppercase;letter-spacing:1px;color:#5a5345}.plead h2{font-size:clamp(22px,4.6vw,32px);margin:4px 0 8px;line-height:1.15}.plead p{display:flex;gap:10px;align-items:center;font-style:italic}
+.prub{font:700 11px system-ui;text-transform:uppercase;letter-spacing:1.5px;color:#a3342a}.pcols{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:14px;margin-top:14px;border-top:1px solid #1d1a1444;padding-top:12px}
+.pcol h3{font-size:17px;margin:4px 0;line-height:1.2}.pcol p{margin:4px 0;font-size:15px}
 </style></head><body><main>
 <nav class="nav" id="nav"></nav>
 <div id="bday" hidden></div>
 <section id="lb"><header><div><h1 id="t">Server Leaderboard</h1><p class="sub" id="s"></p><p class="ex" id="stt"></p><p class="ex" id="mine"></p><p class="ex" id="wk"></p></div><div class="hr"><button class="dc" id="setb">⚙️ Einstellungen</button><button class="dc" id="cmpb" hidden>⚖️ Vergleichen</button><a class="dc" id="dcl" target="_blank" rel="noopener" hidden></a></div></header>
-<p class="ex" id="i"></p><div id="ctl"></div><div id="dash" class="chal db" hidden></div><div id="tot"></div><div id="poll" class="chal pl" hidden></div><div id="goals" hidden></div><div id="chal" class="chal" hidden></div><div id="strk" class="chal sk" hidden></div><div id="bingo" class="chal bg" hidden></div><div id="fact" class="fact" hidden></div><div class="grid" id="g"></div><section id="act" class="act" hidden></section><footer id="f"></footer></section>
+<p class="ex" id="i"></p><div id="ctl"></div><div id="dash" class="chal db" hidden></div><div id="tot"></div><div id="poll" class="chal pl" hidden></div><div id="som" class="chal sm" hidden></div><div id="goals" hidden></div><div id="chal" class="chal" hidden></div><div id="strk" class="chal sk" hidden></div><div id="bingo" class="chal bg" hidden></div><div id="fact" class="fact" hidden></div><div class="grid" id="g"></div><section id="act" class="act" hidden></section><footer id="f"></footer></section>
 <section id="ev" hidden></section>
 <section id="gm" hidden></section>
 <section id="ga" hidden></section>
@@ -141,6 +150,7 @@ dialog#gl{max-width:min(1100px,96vw);width:96%}#glc img{width:100%;max-height:70
 <section id="bs" hidden></section>
 <section id="av" hidden></section>
 <section id="sh" hidden></section>
+<section id="zt" hidden></section>
 <dialog id="avd"><div id="avc"></div></dialog>
 <dialog id="nwd"><div id="nwc"></div></dialog>
 <a id="pill" href="#events" hidden></a>
@@ -194,7 +204,7 @@ function chart(parent,title,note,sorted,get,fmt,color,extra,big){
   const card=el("section","",parent,big?"big":""),hd=el("div","",card,"hd");el("h2",title,hd);el("small",note,hd);
   const box=el("div","",card,"box"),max=Math.max(...sorted.map(get),1);
   if((PREF.chart||"bars")!=="bars"&&RENDER[PREF.chart]){RENDER[PREF.chart](box,sorted,get,fmt,color,big);if(extra)el("div",extra,card,"ex");return}
-  sorted.forEach(p=>{const r=el("div","",box,"row"),nm=el("span","",r,"nm");if(p.uuid===PREF.me)r.classList.add("me");nm.title=p.display_name;nm.append(...(PREF.heads!==false?[head(p,20)]:[]),tspan((p.uuid===PREF.me?"⭐ ":"")+p.display_name+(big&&BADGE.names&&p.badges&&p.badges.length?" "+p.badges.slice(0,4).map(a=>a.icon||"🏆").join(""):"")));if(big&&BADGE.names&&p.badges&&p.badges.length)nm.title=p.badges.map(a=>a.title).join(", ");if(big)nm.append(dspan(p));nm.onclick=()=>profile(p);
+  sorted.forEach(p=>{const r=el("div","",box,"row"),nm=el("span","",r,"nm"+(p.fx?" fx-"+p.fx:""));if(p.uuid===PREF.me)r.classList.add("me");nm.title=p.display_name;nm.append(...(PREF.heads!==false?[head(p,20)]:[]),tspan((p.uuid===PREF.me?"⭐ ":"")+p.display_name+(big&&BADGE.names&&p.badges&&p.badges.length?" "+p.badges.slice(0,4).map(a=>a.icon||"🏆").join(""):"")));if(big&&BADGE.names&&p.badges&&p.badges.length)nm.title=p.badges.map(a=>a.title).join(", ");if(big)nm.append(dspan(p));nm.onclick=()=>profile(p);
     const t=el("div","",r,"tr"),b=el("div","",t,"bar");b.style.cssText=`width:${get(p)/max*80}%;background:${color(p)}`;el("span",fmt(get(p)),t,"val")});
   if(extra)el("div",extra,card,"ex");
 }
@@ -203,11 +213,11 @@ function mini(b,title,items,m,c){if(!items.length)return;el("h3",title,b);const 
 function profile(p){const w0=p;p=p._p||p;
   const b=$("dc"),c=CTX.col(p);b.replaceChildren();
   const ph=el("div","",b,"ph");ph.tabIndex=-1;ph.setAttribute("autofocus","");ph.style.background=`linear-gradient(135deg,${c}55,transparent 70%)`;bannerOf(ph,p);
-  const bi=document.createElement("img");bi.height=140;bi.alt="";const bweb=()=>{bi.onerror=()=>{bi.onerror=()=>bi.remove();bi.src=`https://crafatar.com/renders/body/${p.uuid}?scale=4&overlay`};bi.src=`https://mc-heads.net/body/${p.uuid}/140`};
+  const bi=document.createElement("img");bi.height=140;bi.alt="";if(p.frame&&FRAMES[p.frame])bi.style.cssText+=`;padding:6px;border-radius:12px;background:${FRAMES[p.frame]};box-shadow:0 0 18px ${FRAMES[p.frame].match(/#[0-9a-f]{6}/i)[0]}88`;const bweb=()=>{bi.onerror=()=>{bi.onerror=()=>bi.remove();bi.src=`https://crafatar.com/renders/body/${p.uuid}?scale=4&overlay`};bi.src=`https://mc-heads.net/body/${p.uuid}/140`};
   if(p.skin){bi.width=70;bi.style.imageRendering="pixelated";bodyURL(p).then(u=>bi.src=u,()=>{bi.removeAttribute("width");bi.style.imageRendering="";bweb()})}else bweb();ph.append(bi);
-  const ti=el("div","",ph,"pt");el("h2",p.display_name,ti);if(p.title)el("span",p.title,ti,"chip").style.background=c;if(p.stitle){const st=el("span",p.stitle,ti,"chip");st.style.cssText="background:#2a2140;color:#f5c542;border:1px solid #f5c542;margin-left:6px"}if(p.quote)el("p","„"+p.quote+"“",ti,"qt");
+  const ti=el("div","",ph,"pt");el("h2",p.display_name,ti,p.fx?"fx-"+p.fx:"");if(p.title)el("span",p.title,ti,"chip").style.background=c;if(p.stitle){const st=el("span",p.stitle,ti,"chip");st.style.cssText="background:#2a2140;color:#f5c542;border:1px solid #f5c542;margin-left:6px"}if(p.quote)el("p","„"+p.quote+"“",ti,"qt");
   el("p","Platz "+(CTX.order.findIndex(x=>x.uuid===p.uuid)+1)+" · "+n(CTX.tot.get(p.uuid))+" Punkte"+(PREF.period==="week"?" (diese Woche)":"")+(p.delta&&PREF.delta!==false&&PREF.period!=="week"?" · "+(p.delta>0?"▲":"▼")+Math.abs(p.delta)+" seit "+p.dSince:""),ti);
-  const pb=el("div","",b,"pb");tourWins(pb,p);bio(pb,p);pointsOf(pb,p);const tl=el("div","",pb,"tiles");
+  const pb=el("div","",b,"pb");tourWins(pb,p);somWins(pb,p);bio(pb,p);pointsOf(pb,p);const tl=el("div","",pb,"tiles");
   {const q=(CTX.streaks||{})[p.uuid],sd=sDays(q);if(q&&OV.showStreaks!==false){const t=el("div","",tl,"tile");el("small","🔥 Serie",t);el("b",sd?`${sd} ${sd===1?"Tag":"Tage"}`:"–",t);el("small",`Rekord ${q.best}`+(sd&&q.last!==vYMD(0)?" · heute noch offen":""),t)}}
   [["Spielzeit",Math.floor(p.minutes/60)+" h "+p.minutes%60+" min"],["7 Tage",p.week_hours+" h"],["Tode",n(p.deaths)],["Schaden",n(p.damage)+" HP"],["Spieler-Kills",n(p.player_kills)],
    ["Entities getötet",n(p.entities_killed)],["Blöcke",n(p.blocks_mined)],["💎 Diamanten",n(p.diamonds)],["Gereist",p.km_travelled+" km"],["Sprünge",n(p.jumps)]]
@@ -381,7 +391,7 @@ function factBox(){const b=$("fact");b.replaceChildren();if(PREF.facts===false||
   if(f.p){const a=el("a","",t,"fp");a.append(head(f.p,24),document.createTextNode(f.p.display_name));a.onclick=()=>profile(f.p);t.append(document.createTextNode(" "+f.t))}else t.textContent="💡 "+f.t;
   el("button","Noch einer",r,"fnb").onclick=()=>{FACT.i++;factBox()}}
 const tspan=t=>{const s=document.createElement("span");s.className="t";s.textContent=t;return s};
-function nameEl(p,big,cls){const s=document.createElement("span");s.className=cls||"nl";const bd=big&&BADGE.names&&p.badges&&p.badges.length;
+function nameEl(p,big,cls){const s=document.createElement("span");s.className=(cls||"nl")+(p.fx?" fx-"+p.fx:"");const bd=big&&BADGE.names&&p.badges&&p.badges.length;
   if(PREF.heads!==false)s.append(head(p,20));s.append(tspan((p.uuid===PREF.me?"⭐ ":"")+p.display_name+(bd?" "+p.badges.slice(0,4).map(a=>a.icon||"🏆").join(""):"")));
   if(bd)s.title=p.badges.map(a=>a.title).join(", ");if(big)s.append(dspan(p));s.onclick=()=>profile(p);return s}
 const RENDER={
@@ -415,7 +425,7 @@ function settings(){
   const pr=document.createElement("select");[["all","Gesamt"],["week","Diese Woche (letzte 7 Tage)"]].forEach(([v,t])=>el("option",t,pr).value=v);pr.value=PREF.period||"all";row("Zeitraum:",pr);
   const chk=(t,v)=>{const c=document.createElement("input");c.type="checkbox";c.checked=v;const l=el("label","",b,"k");l.append(c,document.createTextNode(" "+t));return c};
   const hd=chk("Skin-Köpfe anzeigen",PREF.heads!==false),cp=chk("Kompakte Balken",!!PREF.compact),qb=chk("Schnellauswahl für die Diagrammart über der Statistik anzeigen",PREF.bar!==false),dlt=chk("Platzänderungen (▲▼) in der Gesamtwertung anzeigen",PREF.delta!==false),fx=chk("„Wusstest du?“-Box mit lustigen Fakten anzeigen",PREF.facts!==false),dk=chk("Saison-Deko anzeigen (z. B. Schnee im Dezember)",PREF.deco!==false);
-  el("h3","Bereiche anzeigen",b);const BX=[["goals","Server-Ziele"],["chal","Wochen-Challenge"],["bingo","Bingo der Woche"],["strk","Serien"],["act","Heatmap „Wann ist am meisten los?“"]].map(([k,t])=>[k,chk(t,!(PREF.boxes||[]).includes(k))]);
+  el("h3","Bereiche anzeigen",b);const BX=[["goals","Server-Ziele"],["som","Spieler des Monats"],["poll","Umfrage"],["chal","Wochen-Challenge"],["bingo","Bingo der Woche"],["strk","Serien"],["act","Heatmap „Wann ist am meisten los?“"]].map(([k,t])=>[k,chk(t,!(PREF.boxes||[]).includes(k))]);
   el("h3","Kategorien anzeigen",b);const cb=(CTX.cats||[]).map(c=>[c[0],chk(CTX.lab&&CTX.lab[c[0]]||c[1],!PREF.hide.includes(c[0]))]);
   el("h3","Als App auf dem Startbildschirm",b);el("p","iPhone: Teilen ▸ „Zum Home-Bildschirm“. Android: Browser-Menü ▸ „App installieren“ oder „Zum Startbildschirm hinzufügen“.",b,"ex");
   if(DEFER){const ib=el("button","📲 App installieren",b);ib.onclick=()=>{DEFER.prompt();DEFER=null;ib.remove()}}
@@ -428,12 +438,12 @@ function settings(){
 }
 $("setb").onclick=settings;$("set").onclick=e=>{if(e.target===$("set"))$("set").close()};$("set").addEventListener("close",()=>document.body.style.overflow="");
 async function server(k){
-  CUR=k;applyPrefs();hideBoxes();chartCtl();$("ev").hidden=true;$("gm").hidden=true;$("ga").hidden=true;$("mp").hidden=true;$("bs").hidden=true;$("av").hidden=true;$("sh").hidden=true;$("lb").hidden=false;$("stt").textContent="";$("g").replaceChildren();$("f").replaceChildren();$("i").textContent="Lade …";
+  CUR=k;applyPrefs();hideBoxes();chartCtl();$("ev").hidden=true;$("gm").hidden=true;$("ga").hidden=true;$("mp").hidden=true;$("bs").hidden=true;$("av").hidden=true;$("sh").hidden=true;$("zt").hidden=true;$("lb").hidden=false;$("stt").textContent="";$("g").replaceChildren();$("f").replaceChildren();$("i").textContent="Lade …";
   const sv0=SERVERS.find(s=>s.key===k)||SERVERS[0];let d;
   try{d=await fetch(`data/${sv0.key}/stats.json`,{cache:"no-cache"}).then(r=>{if(!r.ok)throw 0;return r.json()})}catch{$("i").textContent="stats.json konnte nicht geladen werden.";return}
   const sv=(OV.servers&&OV.servers[sv0.key])||(!OV.servers&&sv0===SERVERS[0]?OV:{}),o=sv.players||{},s=sv.site||{},lab=sv.categories||{},CM=Object.fromEntries([...CATS,...Object.values(EXTRA)].map(c=>[c[0],c])),
     defOn=[...CATS.map(c=>c[0]),...(sv0.extra||[])].filter(x=>!(sv0.hide||[]).includes(x)),cats=[...(sv.enabled||defOn).map(x=>CM[x]).filter(Boolean),...(OV.custom||[]).filter(c=>!c.server||c.server==="all"||c.server===sv0.key).map(c=>["c_"+c.id,c.name,1,p=>+((c.values||{})[p.uuid])||0,v=>n(v)+(c.unit?" "+c.unit:""),0,!c.points])];
-  let data=d.players.map(p=>{const x=o[p.uuid]||o[p.name]||{},sh=OV.showShop!==false?p.shop||{}:{};return{...p,display_name:x.display_name||p.name,title:x.title||"",stitle:sh.title||"",hidden:!!x.hidden,color:x.color||sh.color||"",quote:x.quote||""}}).filter(p=>!p.hidden);
+  let data=d.players.map(p=>{const x=o[p.uuid]||o[p.name]||{},sh=OV.showShop!==false?p.shop||{}:{};return{...p,display_name:x.display_name||p.name,title:x.title||"",stitle:sh.title||"",frame:sh.frame||"",fx:sh.fx||"",hidden:!!x.hidden,color:x.color||sh.color||"",quote:x.quote||""}}).filter(p=>!p.hidden);
   badges(data,sv0.key);status(d,k);await deltas(sv0.key,data,cats,d);FACT.list=factPool(data);FACT.i=0;factBox();await goalsBox(sv0);
   $("wk").textContent="";if(PREF.period==="week"){const w=await weekView(sv0.key,data,d);if(w){data=w.data;cats.splice(0,cats.length,...cats.filter(c=>!String(c[0]).startsWith("c_")));$("wk").textContent=w.label}else $("wk").textContent="Für die Wochenansicht fehlen noch Daten – sie ist ab morgen verfügbar."}$("cmpb").hidden=data.length<2;
   $("t").textContent=s.title||sv0.name+" Leaderboard";document.title=$("t").textContent;
@@ -446,7 +456,7 @@ async function server(k){
   $("tot").replaceChildren();chart($("tot"),`Gesamtwertung · ${N} Punkte für Platz 1 bis 1 Punkt für Platz ${N}`,"Bei Gleichstand: Punkte der belegten Plätze gemittelt",order,p=>tot.get(p.uuid),v=>n(v)+" P",col,"",1);
   cats.forEach((c,i)=>{if(PREF.hide.includes(c[0]))return;const r=R[i],ex=c[5]?"Beispiele ("+r.s[0].display_name+"): "+c[5](r.s[0]).slice(0,3).map(([k,v])=>pretty(k)+" "+n(v)).join(" · "):"";
     chart($("g"),lab[c[0]]||c[1],c[2]?"Mehr ist besser":"Weniger ist besser",r.s,c[3],c[4]||n,col,ex)});
-  dashBox(d,data);pollBox();chalBox(d,data);streakBox(d,data);bingoBox(d,data);[SNAP]=await Promise.all([snapFor(sv0.key),actBox(sv0.key)]);
+  dashBox(d,data);pollBox();somBox(data);chalBox(d,data);streakBox(d,data);bingoBox(d,data);[SNAP]=await Promise.all([snapFor(sv0.key),actBox(sv0.key)]);
   el("b","MVP der Statistiken",$("f"));el("div",order[0].display_name+" führt die Gesamtwertung an.",$("f"));
 }
 // ---------- Spielerkarte als Bild ----------
@@ -499,7 +509,7 @@ function deco(){if(DECO){DECO();DECO=null}const k=season();if(!k)return;const c=
       else{x.globalAlpha=.75;x.save();x.translate(p.x,p.y);x.rotate(p.rot);x.fillStyle=p.col;x.fillRect(-p.r*1.6,-p.r*.6,p.r*3.2,p.r*1.2);x.restore()}});
     x.globalAlpha=1;id=requestAnimationFrame(f)};id=requestAnimationFrame(f);
   DECO=()=>{dead=1;cancelAnimationFrame(id);removeEventListener("resize",rs);c.remove()}}
-const hideBoxes=()=>["goals","chal","bingo","strk","act"].forEach(k=>document.body.classList.toggle("hb-"+k,(PREF.boxes||[]).includes(k)));
+const hideBoxes=()=>["goals","chal","bingo","strk","act","som","poll"].forEach(k=>document.body.classList.toggle("hb-"+k,(PREF.boxes||[]).includes(k)));
 // ---------- Serien, Bingo, Prognosen ----------
 const vYMD=o=>new Intl.DateTimeFormat("en-CA",{timeZone:"Europe/Vienna"}).format(new Date(Date.now()+o*864e5));
 const sDays=q=>q&&(q.last===vYMD(0)||q.last===vYMD(-1))?q.cur:0;
@@ -540,9 +550,9 @@ const recDay=()=>{const t=vYMD(0);return Math.round((Date.UTC(+t.slice(0,4),+t.s
 function recCode(k,score){const g=REC_GAMES.indexOf(k);if(g<0||score==null)return null;const sc=Math.max(0,Math.min(2**30-1,Math.round(score))),day=recDay();
   let h=((g*131+day)*1000003+sc)|0;h=(h^0x5A5A5)|0;h=Math.imul(h,0x9E3779B1)>>>0;const chk=h&4095;
   let v=(((BigInt(g)*4096n+BigInt(day))*(1n<<30n))+BigInt(sc))*4096n+BigInt(chk),s="";for(let i=0;i<12;i++){s=RA[Number(v%32n)]+s;v/=32n}return s.slice(0,4)+"-"+s.slice(4,8)+"-"+s.slice(8)}
-let RECP=null;const GPLACES=[],GBAN={},RECRAW={};
+let RECP=null;const GPLACES=[],GBAN={},RECRAW={},LIKES={};
 const recLoad=()=>RECP||(RECP=Promise.all(SERVERS.map(s=>fetch(`data/${s.key}/moddata.json`,{cache:"no-cache"}).then(r=>r.ok?r.json():{}).catch(()=>({}))))
-  .then(L=>{const best={},names={},votes={};L.forEach((m,si)=>{Object.assign(names,m.names||{});Object.assign(GBAN,m.banners||{});
+  .then(L=>{const best={},names={},votes={};L.forEach((m,si)=>{Object.assign(names,m.names||{});Object.assign(GBAN,m.banners||{});for(const[g,L]of Object.entries(m.likes||{}))L.forEach(u=>(LIKES[g]=LIKES[g]||new Set()).add(u));
     (m.places||[]).forEach(q=>GPLACES.push({...q,server:SERVERS[si].key,type:q.type||"other",desc:"Im Spiel mit /ort gespeichert",game:1}));
     for(const[u,G]of Object.entries(m.records||{}))for(const[gi,arr]of Object.entries(G)){const k=REC_GAMES[+gi];if(!k)continue;for(const[sc,day]of arr){(RECRAW[k]=RECRAW[k]||[]).push({u,v:sc,day});const b=(best[k]=best[k]||{});if(b[u]==null||(REC_LOW[k]?sc<b[u]:sc>b[u]))b[u]=sc}}
     for(const[pid,V]of Object.entries(m.votes||{}))Object.assign(votes[pid]=votes[pid]||{},V)});
@@ -675,7 +685,7 @@ function tourWins(pb,p){if(OV.showTour===false||OV.showRecords===false)return;re
 let SHOPP=null;const shopLoad=()=>SHOPP||(SHOPP=fetch("data/shop.json",{cache:"no-cache"}).then(r=>r.ok?r.json():null).catch(()=>null));
 function pointsOf(pb,p){const S=p.shop;if(!S||OV.showShop===false||(!S.bal&&!(S.log||[]).length))return;const r=el("div","",pb,"gift");r.style.margin="0 0 12px";
   el("b",`⭐ ${n(S.bal)} Punkte`,r);if((S.log||[]).length)el("small","Zuletzt: "+S.log.slice(-3).reverse().map(l=>`+${l.p} ${l.txt}`).join(" · "),r,"ex")}
-async function shopView(){["lb","ev","gm","ga","mp","bs","av"].forEach(k=>$(k).hidden=true);const box=$("sh");box.hidden=false;document.title="Shop";box.replaceChildren();el("h1","⭐ Shop",box);
+async function shopView(){["lb","ev","gm","ga","mp","bs","av","zt"].forEach(k=>$(k).hidden=true);const box=$("sh");box.hidden=false;document.title="Shop";box.replaceChildren();el("h1","⭐ Shop",box);
   el("p","Punkte bekommst du automatisch fürs Spielen. Ausgeben kannst du sie im Spiel: /shop zeigt alles, /kaufen <id> kauft. Alles ist rein kosmetisch und erscheint hier auf der Seite.",box,"ex");
   const C=await shopLoad();if(!C){el("p","Der Shop ist noch nicht bereit – er erscheint nach der nächsten Aktualisierung.",box,"ex");return}
   const all=new Map();for(const sv of SERVERS){try{const d=await(STC[sv.key]||(STC[sv.key]=fetch(`data/${sv.key}/stats.json`,{cache:"no-cache"}).then(r=>r.json())));const o=((OV.servers||{})[sv.key]||{}).players||{};
@@ -687,11 +697,47 @@ async function shopView(){["lb","ev","gm","ga","mp","bs","av"].forEach(k=>$(k).h
   [["🎯 Wochen-Challenge",`Platz 1: ${E.challenge[0]} · Platz 2: ${E.challenge[1]} · Platz 3: ${E.challenge[2]} · mitgemacht: ${E.challenge_dabei}`],["🎱 Bingo",`Reihe: ${E.bingo_reihe} · volle Karte: ${E.bingo_voll}`],
    ["📅 Jeden Tag online",`${E.tag_online} pro Tag (ab 5 Minuten)`],["🔥 Serien",Object.entries(E.serie).map(([d,v])=>`${d} Tage: ${v}`).join(" · ")],["🏆 Turnier der Woche",`Sieg: ${E.turnier}`]].forEach(([a,b])=>{const r=el("p","",h);el("b",a+": ",r);r.append(b)});
   const rk=[...all.values()].filter(p=>(p.shop||{}).bal>0).sort((a,z)=>z.shop.bal-a.shop.bal).slice(0,10);if(rk.length){el("h2","Die meisten Punkte",box).style.marginTop="24px";const t=el("div","",box,"chal");rk.forEach((p,i)=>{const r=el("div","",t,"skr");r.append(nameEl(p,0));el("b",`⭐ ${n(p.shop.bal)}`,r)})}
-  for(const[art,l]of [["titel","🏷️ Titel"],["farbe","🎨 Namensfarben"],["banner","🖼️ Exklusive Banner"]]){el("h2",l,box).style.marginTop="24px";const g=el("div","",box,"bsg");
+  {const pots=Object.entries(C.pot||{});el("h2","🎲 Wetten auf die Wochen-Challenge",box).style.marginTop="24px";const t=el("div","",box,"chal");
+    el("p",`Im Spiel mit /wette Name Punkte (Montag bis Freitag, max. ${C.betMax} ⭐). Richtig getippt: Einsatz × ${String(C.betBonus).replace(".",",")} plus Anteil an den falschen Tipps. Liegt niemand richtig, gibt's alles zurück.`,t,"hmi");
+    if(!pots.length)el("p","Diese Woche hat noch niemand gewettet.",t,"ex");pots.forEach(([k,G])=>{const[srv]=k.split(":"),r=el("p","",t);el("b",((SERVERS.find(x=>x.key===srv)||{}).name||srv)+": ",r);r.append(Object.entries(G).sort((a,z)=>z[1]-a[1]).map(([u,v])=>`${(all.get(u)||{display_name:"?"}).display_name} ${v} ⭐`).join(" · "))})
+    el("p",`🎁 Punkte verschenken: /schenken Name Punkte (max. ${C.giftMax} ⭐)`,t,"hmi")}
+  for(const[art,l]of [["titel","🏷️ Titel"],["farbe","🎨 Namensfarben"],["banner","🖼️ Exklusive Banner"],["rahmen","🖼️ Profil-Rahmen"],["effekt","✨ Namens-Effekte"]]){el("h2",l,box).style.marginTop="24px";const g=el("div","",box,"bsg");
     C.items.filter(x=>x.art===art).forEach(x=>{const c=el("div","",g,"bsc"+(own.has(x.id)?" rare":""));
       if(art==="farbe"){const sw=el("div","",c);sw.style.cssText=`height:34px;border-radius:8px;background:${x.wert}`}else if(art==="banner"){const sw=el("div","",c);sw.style.cssText=`height:34px;border-radius:8px;background:${(BAN[x.wert]||[0,"#333"])[1]}`}
+      else if(art==="rahmen"){const sw=el("div","",c);sw.style.cssText=`height:34px;border-radius:8px;background:${FRAMES[x.wert]}`}else if(art==="effekt"){const sw=el("b","Steve",c,"fx-"+x.wert);sw.style.fontSize="20px"}
       el("b",x.name,c);el("small",own.has(x.id)?"✔ gekauft":`${x.preis} ⭐`,c);const cd=el("small",`/kaufen ${x.id}`,c);cd.style.fontFamily="ui-monospace,monospace"})}
   el("p","Anlegen im Spiel: /titel <id>, /farbe <id>, /banner <name> – ablegen mit „aus“ bzw. „standard“.",box,"hmi")}
+// ---------- Spieler des Monats ----------
+const MONN=m=>["Jänner","Februar","März","April","Mai","Juni","Juli","August","September","Oktober","November","Dezember"][+m.slice(5)-1]+" "+m.slice(0,4);
+async function somBox(data){const b=$("som");b.replaceChildren();const C=await shopLoad();if(!C||OV.showSom===false||OV.showShop===false){b.hidden=true;return}b.hidden=false;
+  const by=new Map(data.map(p=>[p.uuid,p])),h=el("div","",b,"chh");el("span","Spieler des Monats",h,"chk");el("b","🌟 "+MONN(C.month),h,"chl");el("small","Abstimmen im Spiel mit /sdm Name",h,"ex");
+  const now=Object.entries(C.somNow||{}).filter(([u])=>by.has(u)).sort((a,z)=>z[1]-a[1]).slice(0,3);
+  if(!now.length)el("p","Noch keine Stimmen – wer war diesen Monat besonders cool?",b,"ex");
+  now.forEach(([u,v],i)=>{const r=el("div","",b,"skr");r.append(nameEl(by.get(u),0));el("b",`${["🥇","🥈","🥉"][i]} ${v} ${v===1?"Stimme":"Stimmen"}`,r)});
+  const prev=Object.keys(C.som||{}).filter(m=>m<C.month).sort().pop();if(prev){const w=C.som[prev].map(u=>(by.get(u)||{}).display_name).filter(Boolean);if(w.length)el("p",`Letzter Monat (${MONN(prev)}): 🌟 ${w.join(" & ")} – +${C.earn.spieler_des_monats} ⭐`,b,"chlast")}}
+function somWins(pb,p){shopLoad().then(C=>{if(!C)return;const W=Object.entries(C.som||{}).filter(([m,L])=>m<C.month&&L.includes(p.uuid)).map(([m])=>MONN(m));if(W.length){const t=el("p",`🌟 Spieler des Monats: ${W.join(" · ")}`,pb,"gift");t.style.margin="0 0 12px";pb.prepend(t)}})}
+const FRAMES={gold:"linear-gradient(135deg,#fff3a0,#c99a1a 45%,#fff3a0)",diamant:"linear-gradient(135deg,#d6ffff,#2bc4d9 45%,#d6ffff)",netherit:"linear-gradient(135deg,#7a7276,#3b3437 45%,#7a7276)"};
+// ---------- SMP-Zeitung ----------
+async function paperView(){["lb","ev","gm","ga","mp","bs","av","sh"].forEach(k=>$(k).hidden=true);const box=$("zt");box.hidden=false;document.title="SMP-Zeitung";box.replaceChildren();
+  const sv=SERVERS.find(x=>x.key===CUR)||SERVERS[0];if(!sv)return;const d=await(STC[sv.key]||(STC[sv.key]=fetch(`data/${sv.key}/stats.json`,{cache:"no-cache"}).then(r=>r.json()))),S=await snapFor(sv.key),o=((OV.servers||{})[sv.key]||{}).players||{};
+  const P=(d.players||[]).filter(p=>!(o[p.uuid]||{}).hidden).map(p=>({...p,display_name:(o[p.uuid]||{}).display_name||p.name})),ds=Object.keys(S).sort(),d0=ds.filter(x=>x<=vYMD(-7)).pop()||ds[0],old=(d0&&S[d0])||{};
+  const wk=(()=>{const t=new Date(vYMD(0)+"T12:00Z"),y=Date.UTC(t.getUTCFullYear(),0,4);return 1+Math.round(((t-y)/864e5-3+((new Date(y).getUTCDay()+6)%7))/7)})(),seed=[...(vYMD(0).slice(0,4)+wk+sv.key)].reduce((a,c)=>(a*31+c.charCodeAt(0))>>>0,7),pick=(L,k=0)=>L[(seed+k*7919)%L.length];
+  const dl=(p,f)=>Math.max(0,(+f(p)||0)-(+f(old[p.uuid]||{})||0)),top=f=>P.map(p=>[p,dl(p,f)]).filter(x=>x[1]>0).sort((a,z)=>z[1]-a[1])[0];
+  const H=[[q=>q.deaths,(p,v)=>`${v}× gestorben! ${p} hat diese Woche kein Glück`,"Pechsträhne"],[q=>q.blocks_mined,(p,v)=>`Maulwurf-Alarm: ${p} gräbt ${n(v)} Blöcke um`,"Bergbau"],
+    [q=>q.km_travelled,(p,v)=>`Auf Weltreise: ${p} legt ${n(Math.round(v*10)/10)} km zurück`,"Reisen"],[q=>q.diamonds,(p,v)=>`Diamantenfieber bei ${p}: ${v} Diamanterz gefunden!`,"Wirtschaft"],
+    [q=>(q.minutes||0)/60,(p,v)=>`Dauerzocker der Woche: ${p} mit ${n(Math.round(v))} Stunden`,"Freizeit"],[q=>q.jumps,(p,v)=>`Hüpfburg-Rekord: ${p} springt ${n(v)}-mal`,"Sport"],
+    [q=>q.entities_killed,(p,v)=>`Monsterjäger ${p} besiegt ${n(v)} Mobs`,"Sicherheit"]].map(([f,t,r])=>{const x=top(f);return x?{t:t(x[0].display_name,x[1]),r,p:x[0]}:null}).filter(Boolean);
+  const pap=el("div","",box,"paper"),mast=el("div","",pap,"pmast");el("div",`Ausgabe KW ${wk} · ${new Date().toLocaleDateString("de-AT",{weekday:"long",day:"numeric",month:"long",year:"numeric"})} · Preis: 1 Smaragd`,mast,"pdate");
+  el("h1",`Der ${sv.name}-Bote`,mast);el("div","Unabhängig · Überparteilich · Manchmal von Creepern gesprengt",mast,"pdate");
+  if(!H.length){el("p","Diese Woche war es ruhig auf dem Server – die Redaktion macht Urlaub. 🏖️",pap);return}
+  const lead=el("div","",pap,"plead");el("div",H[0].r,lead,"prub");el("h2",H[0].t,lead);const lp=el("p","",lead);lp.append(head(H[0].p,48),document.createTextNode(` ${pick(["Augenzeugen berichten von unglaublichen Szenen.","Die Redaktion ist sprachlos.","Experten rätseln noch, wie das möglich war.","Ein Creeper soll vor Neid explodiert sein."])}`));
+  const cols=el("div","",pap,"pcols");H.slice(1,5).forEach(x=>{const c=el("div","",cols,"pcol");el("div",x.r,c,"prub");el("h3",x.t,c)});
+  const side=el("div","",pap,"pcols"),c1=el("div","",side,"pcol");el("div","Wochen-Challenge",c1,"prub");const L=(d.challenge||{}).last;el("p",L&&L.ranking&&L.ranking[0]?`🏆 ${(P.find(p=>p.uuid===L.ranking[0][0])||{display_name:L.ranking[0][1]}).display_name} gewinnt „${L.label||"die Challenge"}“!`:"Noch kein Sieger.",c1);
+  if(d.challenge&&d.challenge.label)el("p",`Diese Woche: ${d.challenge.label}`,c1,"ex");
+  const c2=el("div","",side,"pcol");el("div","Wetter",c2,"prub");el("p",pick(["☀️ Sonnig, vereinzelt Creeper","🌧️ Regen – perfekt zum Angeln","⛈️ Gewitter: Vorsicht vor geladenen Creepern","❄️ Schneefall in den Bergen","🌫️ Nebel über dem Sumpf","🌈 Regenbogen über der Basis"]),c2);
+  const g=(await galLoad())[0];if(g){const c3=el("div","",side,"pcol");el("div","Bild der Woche",c3,"prub");const im=document.createElement("img");im.src=g.thumb||g.image;im.alt=g.title||"";im.style.cssText="width:100%;border-radius:6px";c3.append(im);el("p",g.title||"",c3,"ex")}
+  const hor=el("div","",pap,"pcol");hor.style.marginTop="14px";el("div","Horoskop",hor,"prub");const HS=["Heute findest du Diamanten – oder zumindest Kohle.","Ein Creeper denkt an dich. Dreh dich lieber um.","Die Sterne raten: Nimm eine Fackel mehr mit.","Ein Dorfbewohner wird dir ein unschlagbares Angebot machen.","Du wirst stolpern – aber in Wasser fallen. Glück gehabt!","Ein Enderman schaut dich an. Schau nicht zurück.","Deine Truhe ist voll. Zeit zum Aufräumen!","Ein Freund braucht deine Hilfe beim Bauen.","Heute ist ein guter Tag zum Angeln.","Hüte dich vor Lava in der Nacht."];
+  P.slice(0,8).forEach((p,i)=>{const r=el("p","",hor);el("b",p.display_name+": ",r);r.append(pick(HS,i+1))});el("p","Alle Angaben ohne Gewähr. Für explodierte Basen übernimmt die Redaktion keine Haftung.",pap,"hmi")}
 // ---------- Was ist neu? ----------
 const NEWS_DEFAULT=[{id:"2026-11-24",title:"Neu auf der Seite und im Spiel",items:["🎮 Neue Minispiele: Redstone-Rätsel, Lore-Snake, Craftle, Wer hat's gebaut? – und das Bogenschießen ist neu gemacht","🌍 Weltrekorde: Code nach dem Spiel → im Spiel /rekord CODE","🏆 Turnier der Woche: jede Woche zählt ein anderes Minispiel","🗳️ Umfragen: im Spiel mit /vote abstimmen","📊 Mein Dashboard: in den Einstellungen markieren","🗺️ /ort Name speichert deinen Standort auf der Karte","🎨 /banner wählt den Hintergrund für dein Profil","👀 /seen Name zeigt, wann jemand zuletzt online war","🎄 Ab 1. Dezember: Adventskalender mit /advent"]}];
 function newsCheck(force){if(OV.showNews===false&&!force)return;const L=OV.news&&OV.news.length?OV.news:NEWS_DEFAULT,N=[...L].sort((a,z)=>(z.id||"").localeCompare(a.id||""))[0];if(!N)return;
@@ -738,7 +784,7 @@ const ADV_TASK=["Bau einen Schneemann – oder gleich einen Schneegolem.","Fang 
 const ADV_ORDER=[13,2,20,7,17,5,11,23,1,15,9,19,4,22,14,8,3,24,10,18,6,12,21,16];
 const advOn=()=>{const m=OV.advent||"auto";return m==="always"||(m!=="off"&&vYMD(0).slice(5,7)==="12")};
 let ADV=null;const advLoad=()=>ADV||(ADV=fetch("data/advent.json",{cache:"no-cache"}).then(r=>r.ok?r.json():null).catch(()=>null));
-async function adventView(){["lb","ev","gm","ga","mp","bs","sh"].forEach(k=>$(k).hidden=true);const box=$("av");box.hidden=false;document.title="Adventskalender";box.replaceChildren();
+async function adventView(){["lb","ev","gm","ga","mp","bs","sh","zt"].forEach(k=>$(k).hidden=true);const box=$("av");box.hidden=false;document.title="Adventskalender";box.replaceChildren();
   const A=await advLoad(),today=vYMD(0),Y=+today.slice(0,4),open=today.slice(5,7)==="12"?Math.min(24,+today.slice(8)):(OV.advent==="always"?0:0);
   el("h1",`Adventskalender ${A?A.year:Y}`,box);el("p","Jeden Tag ein Türchen mit Fun Fact, Aufgabe und Geschenk. Im Spiel öffnest du das Türchen mit /advent – ab dann zählt deine Aufgabe. Ist sie geschafft, tippst du nochmal /advent und bekommst dein Geschenk. Verpasste Türchen kannst du bis 31. Dezember nachholen, aber pro Tag Verspätung wird die Aufgabe doppelt so groß.",box,"ex");
   let me=PREF.me;const all=new Map();for(const sv of SERVERS){try{const d=await(STC[sv.key]||(STC[sv.key]=fetch(`data/${sv.key}/stats.json`,{cache:"no-cache"}).then(r=>r.json())));const o=((OV.servers||{})[sv.key]||{}).players||{};(d.players||[]).forEach(p=>{if(!(o[p.uuid]||{}).hidden&&!all.has(p.uuid))all.set(p.uuid,(o[p.uuid]||{}).display_name||p.name)})}catch{}}
@@ -783,7 +829,7 @@ const MOBS=[["ender_dragon","Enderdrache","boss","🐉",1],["wither","Wither","b
 const MOBN=Object.fromEntries(MOBS.map(m=>[m[0],m[1]])),MCAT=[["boss","Bosse"],["hostile","Feindlich"],["neutral","Neutral"],["passive","Friedlich"],["other","Weitere"]];
 const mobName=k=>MOBN[k]||k.replace(/_/g," ").replace(/^./,c=>c.toUpperCase());
 const BST={srv:null,u:"all"};const STC={};
-async function bestiary(){$("lb").hidden=true;$("ev").hidden=true;$("gm").hidden=true;$("ga").hidden=true;$("mp").hidden=true;$("av").hidden=true;$("sh").hidden=true;const box=$("bs");box.hidden=false;document.title="Bestiarium";box.replaceChildren();el("h1","Bestiarium",box);
+async function bestiary(){$("lb").hidden=true;$("ev").hidden=true;$("gm").hidden=true;$("ga").hidden=true;$("mp").hidden=true;$("av").hidden=true;$("sh").hidden=true;$("zt").hidden=true;const box=$("bs");box.hidden=false;document.title="Bestiarium";box.replaceChildren();el("h1","Bestiarium",box);
   if(!SERVERS.some(s=>s.key===BST.srv))BST.srv=(SERVERS.find(s=>s.key===CUR)||SERVERS[0]||{}).key;if(!BST.srv)return;
   const d=await(STC[BST.srv]||(STC[BST.srv]=fetch(`data/${BST.srv}/stats.json`,{cache:"no-cache"}).then(r=>r.json()).catch(()=>({players:[]})))),o=((OV.servers||{})[BST.srv]||{}).players||{};
   const P=(d.players||[]).filter(p=>!(o[p.uuid]||{}).hidden).map(p=>({...p,display_name:(o[p.uuid]||{}).display_name||p.name}));if(!P.some(p=>p.uuid===BST.u))BST.u="all";
@@ -849,7 +895,7 @@ function heatOf(pb,p,c){const g=(ACT.players||{})[p.uuid];if(!g||!ACT.cov||OV.sh
 const PT={base:["🏠","Basis","#52e585"],farm:["🌾","Farm","#e9bc57"],portal:["🌀","Portal","#bb92f2"],village:["🏘️","Dorf","#f39a68"],sight:["⭐","Sehenswürdigkeit","#45b0f5"],other:["📍","Sonstiges","#8fa0b8"]};
 const DIM={overworld:"Oberwelt",nether:"Nether",end:"End"};let MAPF=null;const MS={srv:"all",dim:"overworld"};
 const ownerName=u=>((OV.people||{})[u]||{}).name||Object.values(OV.servers||{}).map(s=>((s.players||{})[u]||{}).display_name).find(Boolean)||"";
-function mapView(){$("lb").hidden=true;$("ev").hidden=true;$("gm").hidden=true;$("ga").hidden=true;$("bs").hidden=true;$("av").hidden=true;$("sh").hidden=true;const box=$("mp");box.hidden=false;document.title="Karte";box.replaceChildren();el("h1","Karte",box);
+function mapView(){$("lb").hidden=true;$("ev").hidden=true;$("gm").hidden=true;$("ga").hidden=true;$("bs").hidden=true;$("av").hidden=true;$("sh").hidden=true;$("zt").hidden=true;const box=$("mp");box.hidden=false;document.title="Karte";box.replaceChildren();el("h1","Karte",box);
   const L=[...(OV.places||[]),...GPLACES.filter(q=>!(OV.placesHidden||[]).includes(q.id))];if(MAPF){const f=L.find(x=>x.id===MAPF);if(f){MS.dim=f.dim||"overworld";MS.srv=f.server&&f.server!=="all"?f.server:"all"}}
   el("p","Basen, Farmen und Portale. Ziehen zum Verschieben, Mausrad, zwei Finger oder +/− zum Zoomen.",box,"ex");
   const chips=(opts,cur,set)=>{if(opts.length<2)return;const f=el("div","",box,"mpf");opts.forEach(([k,l])=>{el("button",l,f,cur===k?"on":"").onclick=()=>{set(k);MAPF=null;mapView()}})};
@@ -857,7 +903,7 @@ function mapView(){$("lb").hidden=true;$("ev").hidden=true;$("gm").hidden=true;$
   chips(Object.keys(DIM).filter(d=>L.some(x=>(x.dim||"overworld")===d)).map(d=>[d,DIM[d]]),MS.dim,k=>MS.dim=k);
   const list=L.filter(x=>(x.dim||"overworld")===MS.dim&&(MS.srv==="all"||!x.server||x.server==="all"||x.server===MS.srv));
   const NS="http://www.w3.org/2000/svg",mk=(t,a,p)=>{const e=document.createElementNS(NS,t);for(const k in a)e.setAttribute(k,a[k]);p&&p.append(e);return e};
-  const wrap=el("div","",box,"mpw"),svg=mk("svg",{role:"img","aria-label":"Karte der Orte"},wrap),gGrid=mk("g",{},svg),gPts=mk("g",{},svg),info=el("div","",box);info.id="mpi";info.hidden=true;
+  const wrap=el("div","",box,"mpw"),svg=mk("svg",{role:"img","aria-label":"Karte der Orte"},wrap),gTile=mk("g",{},svg),gGrid=mk("g",{},svg),gPts=mk("g",{},svg),info=el("div","",box);info.id="mpi";info.hidden=true;
   const xs=[0,...list.map(x=>+x.x)],zs=[0,...list.map(x=>+x.z)],AR=1.6,pad=Math.max(60,(Math.max(...xs)-Math.min(...xs))*.2,(Math.max(...zs)-Math.min(...zs))*.2);
   let vb={},sel=MAPF;const fit=()=>{let w=Math.max(...xs)-Math.min(...xs)+2*pad,h=Math.max(...zs)-Math.min(...zs)+2*pad;if(w/h<AR)w=h*AR;else h=w/AR;
     vb={x:(Math.max(...xs)+Math.min(...xs))/2-w/2,y:(Math.max(...zs)+Math.min(...zs))/2-h/2,w,h}};fit();
@@ -891,7 +937,12 @@ function mapView(){$("lb").hidden=true;$("ev").hidden=true;$("gm").hidden=true;$
   svg.onwheel=e=>{e.preventDefault();zoom(e.deltaY>0?1.2:1/1.2,e.clientX,e.clientY)};
   const bt=el("div","",wrap,"mpb");[["+","Hineinzoomen",()=>zoom(1/1.5)],["−","Herauszoomen",()=>zoom(1.5)],["⟲","Alles zeigen",()=>{fit();draw()}]].forEach(([t,l,f])=>{const b=el("button",t,bt);b.title=l;b.setAttribute("aria-label",l);b.onclick=f});
   requestAnimationFrame(draw);
-  if(!list.length){el("p","Hier sind noch keine Orte eingetragen.",box,"ex");return}
+  if(MS.dim==="overworld"){const mk2=MS.srv!=="all"?MS.srv:(SERVERS.find(x=>x.key===CUR)||SERVERS[0]||{}).key;
+    fetch(`map/${mk2}/index.json`,{cache:"no-cache"}).then(r=>r.ok?r.json():null).then(I=>{if(!I||!(I.overworld||[]).length)return;svg.style.background="#1b2433";
+      I.overworld.forEach(([rx,rz])=>mk("image",{href:`map/${mk2}/overworld/r.${rx}.${rz}.png?${I.time}`,x:rx*512,y:rz*512,width:512,height:512,style:"image-rendering:pixelated"},gTile));
+      if(!list.length){const xs2=I.overworld.map(t=>t[0]*512+256),zs2=I.overworld.map(t=>t[1]*512+256),w=Math.max(800,Math.max(...xs2)-Math.min(...xs2)+600);vb={x:(Math.max(...xs2)+Math.min(...xs2))/2-w/2,y:(Math.max(...zs2)+Math.min(...zs2))/2-w/AR/2,w,h:w/AR};draw()}
+      const t=el("p",`🗺️ Echte Weltkarte von ${(SERVERS.find(x=>x.key===mk2)||{}).name||mk2} · gezeichnet am ${new Date(I.time).toLocaleDateString("de-AT",{day:"numeric",month:"long"})}`,box,"hmi");wrap.after(t)}).catch(()=>{})}
+  if(!list.length){el("p","Hier sind noch keine Orte eingetragen – im Spiel mit /ort Name speichern.",box,"ex");return}
   const tb=el("table","",box,"mpl");[...list].sort((a,b)=>a.name.localeCompare(b.name,"de")).forEach(x=>{const t=PT[x.type]||PT.other,r=el("tr","",tb);el("td",`${t[0]} ${x.name}`,r);el("td",ownerName(x.owner),r);el("td",`${x.x} / ${x.z}`,r);
     r.onclick=()=>{sel=x.id;MAPF=x.id;const w=vb.w;vb={x:x.x-w/2,y:x.z-vb.h/2,w,h:vb.h};draw();show(x);wrap.scrollIntoView({behavior:"smooth",block:"center"})}});
   const f0=list.find(x=>x.id===MAPF);if(f0){show(f0);requestAnimationFrame(()=>{vb={x:f0.x-vb.w/2,y:f0.z-vb.h/2,w:vb.w,h:vb.h};draw()})}
@@ -906,16 +957,19 @@ function chalBox(d,data){const b=$("chal");b.replaceChildren();const c=d.challen
     const t=el("div","",r,"mt"),x=el("div","",t);x.style.cssText=`width:${v/mx*100}%;background:${CTX.col?CTX.col(p):"var(--ac)"}`;el("em",fmt(v,c),r)});
   const L=c.last,w=L&&(L.ranking||[]).find(r=>by.has(r[0]));
   if(w)el("p",`Letzte Woche (${L.label}): 🏆 ${by.get(w[0]).display_name} mit ${fmt(w[2],L)}`,b,"chlast")}
-let GAL=[],GF="all",GI=0,GALP=null;
+let GSORT="new",GAL=[],GF="all",GI=0,GALP=null;
 const galLoad=()=>GALP||(GALP=fetch("gallery.json",{cache:"no-cache"}).then(r=>r.json()).then(j=>(j.items||[]).sort((a,b)=>(b.date||"").localeCompare(a.date||""))).catch(()=>[]));
-async function gallery(){$("lb").hidden=true;$("ev").hidden=true;$("gm").hidden=true;$("mp").hidden=true;$("bs").hidden=true;$("av").hidden=true;$("sh").hidden=true;const box=$("ga");box.hidden=false;document.title="Galerie";box.replaceChildren();el("h1","Galerie",box);
-  GAL=await galLoad();
+async function gallery(){$("lb").hidden=true;$("ev").hidden=true;$("gm").hidden=true;$("mp").hidden=true;$("bs").hidden=true;$("av").hidden=true;$("sh").hidden=true;$("zt").hidden=true;const box=$("ga");box.hidden=false;document.title="Galerie";box.replaceChildren();el("h1","Galerie",box);
+  GAL=await galLoad();await recLoad();const NR=new Map([...GAL].sort((a,z)=>a.id<z.id?-1:1).map((g,i)=>[g.id,i+1])),lk=g=>(LIKES[g.id]||new Set()).size;
+  if(GSORT==="top")GAL=[...GAL].sort((a,z)=>lk(z)-lk(a)||(z.date||"").localeCompare(a.date||""));
   if(!GAL.length){el("p","Noch keine Bilder. Im Admin-Panel unter „Galerie“ kannst du Screenshots hochladen.",box,"ex");return}
   const used=SERVERS.filter(s=>GAL.some(g=>g.server===s.key));if(!used.some(s=>s.key===GF))GF="all";
   if(used.length){const f=el("div","",box);f.id="gfl";[["all","Alle"],...used.map(s=>[s.key,s.name])].forEach(([k,l])=>{el("button",l,f,GF===k?"on":"").onclick=()=>{GF=k;gallery()}})}
+  const so=el("div","",box,"mpf");[["new","Neueste"],["top","❤️ Beliebteste"]].forEach(([k,l])=>{el("button",l,so,GSORT===k?"on":"").onclick=()=>{GSORT=k;gallery()}});
+  el("p","Gefällt dir ein Bild? Im Spiel mit /like <Nummer> ein Herz geben.",box,"hmi");
   const list=GAL.filter(g=>GF==="all"||!g.server||g.server==="all"||g.server===GF),grid=el("div","",box,"gal");
   list.forEach((g,i)=>{const c=el("button","",grid,"gpic");c.setAttribute("aria-label",g.title||"Bild öffnen");const im=document.createElement("img");im.src=g.thumb||g.image;im.alt=g.title||"";im.loading="lazy";im.decoding="async";c.append(im);
-    const cap=el("span","",c,"gc");if(g.title)el("b",g.title,cap);if(g.by)el("small","von "+g.by,cap);c.onclick=()=>gOpen(list,i)})}
+    const cap=el("span","",c,"gc");if(g.title)el("b",g.title,cap);if(g.by)el("small","von "+g.by,cap);el("small",`Nr. ${NR.get(g.id)} · ❤️ ${lk(g)}`,cap);c.onclick=()=>gOpen(list,i)})}
 function gOpen(list,i){const d=$("gl"),b=$("glc");GI=(i+list.length)%list.length;const g=list[GI];b.replaceChildren();
   const im=document.createElement("img");im.src=g.image;im.alt=g.title||"";b.append(im);const t=el("div","",b,"glt");if(g.title)el("h2",g.title,t);
   const meta=[g.by&&"von "+g.by,g.date&&new Date(g.date+"T12:00").toLocaleDateString("de-AT",{day:"numeric",month:"long",year:"numeric"}),(SERVERS.find(s=>s.key===g.server)||{}).name].filter(Boolean);
@@ -925,7 +979,7 @@ function gOpen(list,i){const d=$("gl"),b=$("glc");GI=(i+list.length)%list.length
   d.onkeydown=e=>{if(list.length<2)return;if(e.key==="ArrowLeft")gOpen(list,GI-1);if(e.key==="ArrowRight")gOpen(list,GI+1)};if(!d.open)d.showModal()}
 $("gl").onclick=e=>{if(e.target===$("gl"))$("gl").close()};
 async function events(){
-  $("lb").hidden=true;$("gm").hidden=true;$("ga").hidden=true;$("mp").hidden=true;$("bs").hidden=true;$("av").hidden=true;$("sh").hidden=true;const box=$("ev");box.hidden=false;box.replaceChildren();el("h1","Events",box);
+  $("lb").hidden=true;$("gm").hidden=true;$("ga").hidden=true;$("mp").hidden=true;$("bs").hidden=true;$("av").hidden=true;$("sh").hidden=true;$("zt").hidden=true;const box=$("ev");box.hidden=false;box.replaceChildren();el("h1","Events",box);
   let list=[];try{list=(await fetch("events.json",{cache:"no-cache"}).then(r=>r.json())).events||[]}catch{}
   const now=Date.now(),t=e=>new Date(e.date+"T"+(e.time||"00:00")).getTime();
   const up=list.filter(e=>t(e)>=now).sort((a,b)=>t(a)-t(b)),past=list.filter(e=>t(e)<now).sort((a,b)=>t(b)-t(a));
@@ -1110,7 +1164,7 @@ GAMES.push(["stack","🧱 Block-Stapeln","Tippe im richtigen Moment, damit der B
 ["skin","🕵️ Skin-Raten","Welcher Spieler gehört zu diesem Kopf? 10 Runden.",gSkin,0,""],
 ["guess","🎲 Schätzspiel","Schätze Werte echter Spieler wie Diamanten oder Tode. Je näher, desto mehr Punkte (max. 500).",gGuess,0,""],
 ["clicker","⛏️ Block-Clicker","Klick Blöcke ab, kauf Helfer und Minen. Der Fortschritt bleibt gespeichert und läuft bis zu 8 Stunden offline weiter.",gClick,0,""]);
-function games(){$("lb").hidden=true;$("ev").hidden=true;$("ga").hidden=true;$("mp").hidden=true;$("bs").hidden=true;$("av").hidden=true;$("sh").hidden=true;const box=$("gm");box.hidden=false;document.title="Minispiele";gMenu()}
+function games(){$("lb").hidden=true;$("ev").hidden=true;$("ga").hidden=true;$("mp").hidden=true;$("bs").hidden=true;$("av").hidden=true;$("sh").hidden=true;$("zt").hidden=true;const box=$("gm");box.hidden=false;document.title="Minispiele";gMenu()}
 function bestBox(c,k,low,u){const d=el("div","",c,"ex");
   if(k==="slide"){let N={};try{N=JSON.parse(localStorage.getItem("lbhsn")||"{}")}catch{}
     const L=Object.entries(HS).filter(([a])=>a.startsWith("slide_")).map(([a,v])=>{const[,n,id]=a.split("_");return[`${N[id]||"Skin"} ${n}×${n}`,v]}).sort((a,b)=>a[1]-b[1]);
@@ -1124,10 +1178,10 @@ function gPlay(k){const box=$("gm"),[,t,d,fn,low,u]=GAMES.find(x=>x[0]===k);if(G
   el("p",d,box,"ex");const root=el("div","",box),res=el("div","",box,"gres");root.style.margin="14px 0";
   GSTOP=fn(root,(score,sfx)=>{if(GSTOP){GSTOP();GSTOP=null}const nb=score==null?0:hsSave(k+(sfx||""),score,low);res.replaceChildren();el("h2",score==null?"💥 Verloren – nochmal versuchen!":`Ergebnis: ${score}${u}${nb?" 🏆 Neuer Highscore!":""}`,res);if(score!=null&&(REC_LOW[k]||score>0)&&OV.showRecords!==false)recBox(res,k,score);el("button","Nochmal",res,"fnb").onclick=()=>gPlay(k);res.scrollIntoView({behavior:"smooth",block:"center"})})}
 function show(){if(GSTOP){GSTOP();GSTOP=null}const k=location.hash.slice(1)||SERVERS[0].key,b=$("nav");b.replaceChildren();
-  [...SERVERS.map(s=>[s.key,s.name,"#"+s.key]),["events","📅 Events"+(NEXT?" ●":""),"#events"],...((OV.places||[]).length&&OV.showMap!==false?[["map","🗺️ Karte","#map"]]:[]),...(OV.showGallery!==false?[["gallery","🖼️ Galerie","#gallery"]]:[]),...(advOn()?[["advent","🎄 Advent","#advent"]]:[]),...(OV.showBestiary!==false?[["bestiary","📖 Bestiarium","#bestiary"]]:[]),...(OV.showShop!==false?[["shop","⭐ Shop","#shop"]]:[]),...(OV.showGames!==false?[["games","🎮 Spiele","#games"]]:[]),...(OV.showAdmin!==false?[["admin","⚙️ Admin","admin.html"]]:[])]
+  [...SERVERS.map(s=>[s.key,s.name,"#"+s.key]),["events","📅 Events"+(NEXT?" ●":""),"#events"],...(OV.showMap!==false?[["map","🗺️ Karte","#map"]]:[]),...(OV.showPaper!==false?[["zeitung","📰 Zeitung","#zeitung"]]:[]),...(OV.showGallery!==false?[["gallery","🖼️ Galerie","#gallery"]]:[]),...(advOn()?[["advent","🎄 Advent","#advent"]]:[]),...(OV.showBestiary!==false?[["bestiary","📖 Bestiarium","#bestiary"]]:[]),...(OV.showShop!==false?[["shop","⭐ Shop","#shop"]]:[]),...(OV.showGames!==false?[["games","🎮 Spiele","#games"]]:[]),...(OV.showAdmin!==false?[["admin","⚙️ Admin","admin.html"]]:[])]
     .forEach(([id,l,h])=>{const a=el("a",l,b,id===k?"on":"");a.href=h});
   const dc=OV.discord||{},u=dc.url??DEFDC,d=$("dcl");d.hidden=!u;d.href=u||"#";d.textContent="💬 "+(dc.text||"Discord");
-  pill();bdayBanner();if(!window.__nw){window.__nw=1;setTimeout(newsCheck,900)}k==="events"?events():k==="games"?games():k==="gallery"?gallery():k==="map"?recLoad().then(mapView):k==="bestiary"?bestiary():k==="advent"?adventView():k==="shop"?shopView():server(k)}
+  pill();bdayBanner();if(!window.__nw){window.__nw=1;setTimeout(newsCheck,900)}k==="events"?events():k==="games"?games():k==="gallery"?gallery():k==="map"?recLoad().then(mapView):k==="bestiary"?bestiary():k==="advent"?adventView():k==="shop"?shopView():k==="zeitung"?paperView():server(k)}
 window.onhashchange=show;
 Promise.all([fetch("servers.json",{cache:"no-cache"}).then(r=>r.json()).catch(()=>[{key:"winter",name:"Server"}]),
   fetch("overrides.json",{cache:"no-cache"}).then(r=>r.ok?r.json():{}).catch(()=>({})),
