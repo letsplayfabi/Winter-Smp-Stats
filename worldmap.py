@@ -49,7 +49,7 @@ def read_nbt(b):
 
 
 DIAG = {}
-VERSION = 3  # erhöhen, wenn sich der Leser ändert → alle Regionen werden neu versucht
+VERSION = 4  # erhöhen, wenn sich der Leser ändert → alle Regionen werden neu versucht
 
 
 def chunks(region):
@@ -153,7 +153,10 @@ def render(region_bytes, small=False):
         secs = [x for x in secs if isinstance(x, dict)]
         if not secs:
             continue
-        miny = min(x.get("Y", 0) for x in secs) * 16
+        # Unterkante der Welt: yPos des Chunks (z. B. -4 → y = -64). NICHT aus den Abschnitten berechnen –
+        # Minecraft speichert darunter noch einen leeren Licht-Abschnitt (Y = -5), das wäre 16 Blöcke zu tief.
+        yp = c.get("yPos")
+        miny = (yp if isinstance(yp, int) else min(x.get("Y", 0) for x in secs if x.get("block_states"))) * 16
         heights = _unpack(hm, 9, 256)
         by_y = {}
         for sec in secs:
