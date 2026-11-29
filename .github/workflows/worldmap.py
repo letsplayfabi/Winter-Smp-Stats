@@ -49,7 +49,7 @@ def read_nbt(b):
 
 
 DIAG = {}
-VERSION = 2  # erhöhen, wenn sich der Leser ändert → alle Regionen werden neu versucht
+VERSION = 3  # erhöhen, wenn sich der Leser ändert → alle Regionen werden neu versucht
 
 
 def chunks(region):
@@ -150,14 +150,20 @@ def render(region_bytes, small=False):
         if not secs:
             DIAG["ohne_sections"] = DIAG.get("ohne_sections", 0) + 1
             continue
-        miny = min(s.get("Y", 0) for s in secs) * 16
+        secs = [x for x in secs if isinstance(x, dict)]
+        if not secs:
+            continue
+        miny = min(x.get("Y", 0) for x in secs) * 16
         heights = _unpack(hm, 9, 256)
         by_y = {}
-        for s in secs:
-            bs = s.get("block_states") or {}
-            pal = [p.get("Name", "minecraft:air") for p in bs.get("palette") or []]
+        for sec in secs:
+            bs = sec.get("block_states") or sec.get("BlockStates") or {}
+            if not isinstance(bs, dict):
+                continue
+            # 1.21: [{Name: "minecraft:stone", Properties: …}] – 26.x: evtl. direkt "minecraft:stone[...]"
+            pal = [(p.get("Name") or p.get("name") or "minecraft:air") if isinstance(p, dict) else str(p).split("[")[0] for p in bs.get("palette") or []]
             if pal:
-                by_y[s.get("Y", 0)] = (pal, bs.get("data"))
+                by_y[sec.get("Y", 0)] = (pal, bs.get("data"))
         cache = {}
         for i in range(256):
             x, z = i % 16, i // 16
@@ -254,9 +260,13 @@ def job(max_per_server=150):
                 DIAG.clear()
                 png = render(F.remote(sid, f"data/{rd}/{n}"), small=True)
             except Exception as e:
-                print(f"  {n}: {e}")
-                state[n] = {"size": size, "empty": True, "v": VERSION}
-                continue
+                import traceback
+                tb = traceback.extract_tb(e.__traceback__)[-1]
+                print(f"  {n}: {e} (Zeile {tb.lineno}: {tb.line})")
+                if not diag_done:
+                    diag_done = True
+                    print("  DIAGNOSE: " + "; ".join(f"{k}={sorted(map(str, v)) if isinstance(v, set) else v}" for k, v in DIAG.items()))
+                continue  # nicht merken → wird beim nächsten Lauf wieder versucht
             if png:
                 (od / f"r.{rx}.{rz}.png").write_bytes(png)
             elif not diag_done:
