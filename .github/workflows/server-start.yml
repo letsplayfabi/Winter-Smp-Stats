@@ -1,0 +1,19 @@
+name: Server starten
+on:
+  workflow_dispatch:
+    inputs:
+      server:
+        description: "Server-Schlüssel (z. B. winter oder chill)"
+        required: true
+        type: string
+jobs:
+  start:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: python start_server.py "$SERVER_KEY"
+        env:
+          SERVER_KEY: ${{ inputs.server }}
+          EXAROTON_TOKEN: ${{ secrets.EXAROTON_TOKEN }}
+          EXAROTON_SERVER_ID: ${{ secrets.EXAROTON_SERVER_ID }}
+          EXAROTON_SERVER_ID_2: ${{ secrets.EXAROTON_SERVER_ID_2 }}
