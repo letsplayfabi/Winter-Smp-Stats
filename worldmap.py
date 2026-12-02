@@ -49,7 +49,7 @@ def read_nbt(b):
 
 
 DIAG = {}
-VERSION = 4  # erhöhen, wenn sich der Leser ändert → alle Regionen werden neu versucht
+VERSION = 5  # erhöhen, wenn sich der Leser ändert → alle Regionen werden neu versucht
 
 
 def chunks(region):
@@ -128,6 +128,18 @@ def color(name):
     return (140, 140, 140)
 
 
+def _pname(p):
+    """Blockname aus einem Paletten-Eintrag – alle bekannten Formate:
+    1.21: {Name: …, Properties: …} · 26.x: "minecraft:stone" oder {id: …, properties: …}
+    oder (gemischte Liste) {"": "minecraft:stone"}."""
+    if isinstance(p, dict):
+        v = p.get("Name") or p.get("name") or p.get("id") or p.get("")
+        if isinstance(v, dict):
+            return _pname(v)
+        return str(v or "minecraft:air").split("[")[0]
+    return str(p).split("[")[0]
+
+
 def render(region_bytes, small=False):
     """Zeichnet eine Region als 512×512-Bild (oder None, wenn leer)."""
     from PIL import Image
@@ -157,14 +169,20 @@ def render(region_bytes, small=False):
         # Minecraft speichert darunter noch einen leeren Licht-Abschnitt (Y = -5), das wäre 16 Blöcke zu tief.
         yp = c.get("yPos")
         miny = (yp if isinstance(yp, int) else min(x.get("Y", 0) for x in secs if x.get("block_states"))) * 16
-        heights = _unpack(hm, 9, 256)
+        # Bits pro Höhenwert hängen von der Welthöhe ab: normal 384 Blöcke → 9 Bit,
+        # Winter SMP hat 1024 Blöcke Höhe → 11 Bit. Aus den Abschnitten berechnen, sonst aus der Länge.
+        top = max((x.get("Y", 0) for x in secs), default=0) + 1
+        hb = max(1, top * 16 - miny).bit_length()
+        if -(-256 // (64 // hb)) != len(hm):
+            hb = next((b for b in range(9, 17) if -(-256 // (64 // b)) == len(hm)), 9)
+        heights = _unpack(hm, hb, 256)
         by_y = {}
         for sec in secs:
             bs = sec.get("block_states") or sec.get("BlockStates") or {}
             if not isinstance(bs, dict):
                 continue
             # 1.21: [{Name: "minecraft:stone", Properties: …}] – 26.x: evtl. direkt "minecraft:stone[...]"
-            pal = [(p.get("Name") or p.get("name") or "minecraft:air") if isinstance(p, dict) else str(p).split("[")[0] for p in bs.get("palette") or []]
+            pal = [_pname(p) for p in bs.get("palette") or []]
             if pal:
                 by_y[sec.get("Y", 0)] = (pal, bs.get("data"))
         cache = {}
@@ -211,7 +229,7 @@ def render(region_bytes, small=False):
     return out.getvalue()
 
 
-def job(max_per_server=150):
+def job(max_per_server=400):
     """Wird vom Workflow „Weltkarte zeichnen“ aufgerufen. Zeichnet neue/geänderte Regionen, die nahe am Spawn zuerst."""
     import os, sys
     from pathlib import Path
