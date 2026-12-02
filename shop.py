@@ -270,9 +270,6 @@ def apply(D, servers, today):
         if s.get("item") == "wette" and s.get("ok") and f"betpay:{bid}" not in earned:
             g = pot.setdefault(f"{s['srv']}:{s['week']}", {})
             g[s["on"]] = g.get(s["on"], 0) + s["preis"]
-    som_now = {}
-    for voter, t in (som_votes.get(month) or {}).items():
-        if t != voter:
-            som_now[t] = som_now.get(t, 0) + 1
+    som_count = sum(1 for voter, t in (som_votes.get(month) or {}).items() if t != voter)  # nur die Anzahl – Ergebnis erst nach Monatsende
     (D / "data" / "shop.json").write_text(json.dumps({"items": list(ITEM.values()), "earn": V, "betMax": WETTE_MAX, "betBonus": WETTE_BONUS, "giftMax": GESCHENK_MAX,
-                                                      "pot": pot, "som": som_win, "somNow": som_now, "month": month}, ensure_ascii=False, separators=(",", ":")))
+                                                      "pot": pot, "som": {mo: w for mo, w in som_win.items() if mo < month}, "somCount": som_count, "month": month}, ensure_ascii=False, separators=(",", ":")))

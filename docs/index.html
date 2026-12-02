@@ -711,9 +711,8 @@ async function shopView(){["lb","ev","gm","ga","mp","bs","av","zt"].forEach(k=>$
 const MONN=m=>["Jänner","Februar","März","April","Mai","Juni","Juli","August","September","Oktober","November","Dezember"][+m.slice(5)-1]+" "+m.slice(0,4);
 async function somBox(data){const b=$("som");b.replaceChildren();const C=await shopLoad();if(!C||OV.showSom===false||OV.showShop===false){b.hidden=true;return}b.hidden=false;
   const by=new Map(data.map(p=>[p.uuid,p])),h=el("div","",b,"chh");el("span","Spieler des Monats",h,"chk");el("b","🌟 "+MONN(C.month),h,"chl");el("small","Abstimmen im Spiel mit /sdm Name",h,"ex");
-  const now=Object.entries(C.somNow||{}).filter(([u])=>by.has(u)).sort((a,z)=>z[1]-a[1]).slice(0,3);
-  if(!now.length)el("p","Noch keine Stimmen – wer war diesen Monat besonders cool?",b,"ex");
-  now.forEach(([u,v],i)=>{const r=el("div","",b,"skr");r.append(nameEl(by.get(u),0));el("b",`${["🥇","🥈","🥉"][i]} ${v} ${v===1?"Stimme":"Stimmen"}`,r)});
+  const end=new Date(+C.month.slice(0,4),+C.month.slice(5),1),left=Math.max(0,Math.ceil((end-Date.now())/864e5));
+  el("p",`🗳️ ${C.somCount||0} ${(C.somCount||0)===1?"Stimme":"Stimmen"} bisher – das Ergebnis ist geheim und wird am 1. ${MONN(end.getFullYear()+"-"+String(end.getMonth()+1).padStart(2,"0")).split(" ")[0]} verkündet (noch ${left} ${left===1?"Tag":"Tage"}).`,b,"ex");
   const prev=Object.keys(C.som||{}).filter(m=>m<C.month).sort().pop();if(prev){const w=C.som[prev].map(u=>(by.get(u)||{}).display_name).filter(Boolean);if(w.length)el("p",`Letzter Monat (${MONN(prev)}): 🌟 ${w.join(" & ")} – +${C.earn.spieler_des_monats} ⭐`,b,"chlast")}}
 function somWins(pb,p){shopLoad().then(C=>{if(!C)return;const W=Object.entries(C.som||{}).filter(([m,L])=>m<C.month&&L.includes(p.uuid)).map(([m])=>MONN(m));if(W.length){const t=el("p",`🌟 Spieler des Monats: ${W.join(" · ")}`,pb,"gift");t.style.margin="0 0 12px";pb.prepend(t)}})}
 const FRAMES={gold:"linear-gradient(135deg,#fff3a0,#c99a1a 45%,#fff3a0)",diamant:"linear-gradient(135deg,#d6ffff,#2bc4d9 45%,#d6ffff)",netherit:"linear-gradient(135deg,#7a7276,#3b3437 45%,#7a7276)"};
