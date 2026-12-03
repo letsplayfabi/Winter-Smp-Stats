@@ -229,9 +229,11 @@ def render(region_bytes, small=False):
     return out.getvalue()
 
 
-def job(max_per_server=400):
-    """Wird vom Workflow „Weltkarte zeichnen“ aufgerufen. Zeichnet neue/geänderte Regionen, die nahe am Spawn zuerst."""
-    import os, sys
+def job(max_per_server=1000, minutes=70):
+    """Wird vom Workflow „Weltkarte zeichnen“ aufgerufen. Zeichnet neue/geänderte Regionen, die nahe am Spawn zuerst.
+    Hört nach `minutes` Minuten auf und speichert – der Rest kommt beim nächsten Lauf (GitHub bricht nach 2 h ab)."""
+    import os, sys, time
+    t0 = time.time()
     from pathlib import Path
     try:
         import PIL  # noqa: F401
@@ -243,7 +245,8 @@ def job(max_per_server=400):
     if (ov.get("worldmap") or {}).get("enabled") is False:
         print("Weltkarte ist im Admin ausgeschaltet.")
         return
-    for sv in F.jl(Path("servers.json"), []):
+    svs = F.jl(Path("servers.json"), [])
+    for si, sv in enumerate(svs):
         sid = os.environ.get(sv["env"], "").strip()
         if not sid:
             continue
@@ -275,7 +278,14 @@ def job(max_per_server=400):
         todo.sort(key=lambda n: regions[n][0] ** 2 + regions[n][1] ** 2)
         print(f"{sv['name']}: {len(regions)} Regionen, {len(todo)} neu oder geändert – zeichne bis zu {max_per_server} …")
         done, diag_done = 0, False
+        # Restzeit gerecht auf die übrigen Server aufteilen
+        left = minutes * 60 - (time.time() - t0)
+        stop = time.time() + left / max(1, len(svs) - si)
+        ts = time.time()
         for n in todo[:max_per_server]:
+            if time.time() > stop:
+                print(f"  Zeit für diesen Server vorbei – speichere und mache beim nächsten Lauf weiter.")
+                break
             rx, rz, size = regions[n]
             try:
                 DIAG.clear()
@@ -295,6 +305,8 @@ def job(max_per_server=400):
                 print(f"  DIAGNOSE {n} ist leer: " + "; ".join(f"{k}={sorted(v) if isinstance(v, set) else v}" for k, v in DIAG.items()))
             state[n] = {"size": size, "empty": not png, "v": VERSION}
             done += 1
+            if done % 25 == 0:
+                print(f"  … {done} fertig ({(time.time() - ts) / done:.1f} s pro Region)", flush=True)
         for n in list(state):
             if n not in regions:
                 del state[n]
@@ -303,8 +315,8 @@ def job(max_per_server=400):
             if [int(x) for x in f.stem.split(".")[1:3]] not in tiles:
                 f.unlink()
         ip.write_text(json.dumps({"time": datetime.now(timezone.utc).isoformat(timespec="minutes"), "overworld": tiles, "state": state,
-                                  "missing": max(0, len(todo) - max_per_server)}, separators=(",", ":")))
-        print(f"  {done} gezeichnet, {len(tiles)} Kacheln insgesamt" + (f", {len(todo) - max_per_server} kommen beim nächsten Lauf" if len(todo) > max_per_server else ""))
+                                  "missing": max(0, len(todo) - done)}, separators=(",", ":")))
+        print(f"  {done} gezeichnet, {len(tiles)} Kacheln insgesamt" + (f", {len(todo) - done} kommen beim nächsten Lauf" if len(todo) > done else ""), flush=True)
 
 
 if __name__ == "__main__":
