@@ -102,7 +102,15 @@ Sprache: Antworte immer auf Deutsch. Der Besitzer ist kein Profi-Entwickler – 
 - Seite zeigt keine `pending`-Bilder (galLoad filtert). Admin-Galerie: „✅ Freigeben“ löscht `pending`.
 
 ## Kurios verglichen
-- `CMP` in index.html: Liste [Wert holen, Mindestwert, "h"/"s" (hat/habt bzw. ist/seid), Text]. `cmpBox(data)` zeigt 3 zufällige Vergleiche für den Server (Box `#cmp` unter „Wusstest du?“), `cmpOf(pb,p)` 4 im Profil. Ausschaltbar im Admin: `overrides.showCompare`. Hilfsfunktion heißt `cz` (`fz` ist schon vergeben).
+- `CMP` in index.html: Liste [Wert holen, Mindestwert, "h"/"s" (hat/habt bzw. ist/seid), Text]. `cmpBox(data)` zeigt 3 zufällige Vergleiche für den Server (Box `#kv` unter „Wusstest du?“), `cmpOf(pb,p)` 4 im Profil. Ausschaltbar im Admin: `overrides.showCompare`. Hilfsfunktion heißt `cz` (`fz` ist schon vergeben).
 
 ## /ort-Orte im Admin bearbeiten/löschen
 - `overrides.placesEdit[id]` = geänderte Felder (name, type, dim, x, y, z, gallery, desc) – Seite (GPLACES) und Admin mischen sie über die Mod-Daten. `overrides.placesDeleted` = gelöschte IDs: Seite und Admin blenden sie aus, `fetch_stats.save_moddata` lässt sie aus moddata.json weg. Im Admin heißt die Variable `GPE` (`PEDIT` gehört den Umfragen).
+
+## Profil-Designs, Börse, Jahresrückblick, Suche, Karten-Zeitreise
+- Profil-Designs: Shop-Art `design` (d_nether, d_wasser, d_kirsch, d_eis, d_end, d_deepdark, d_gold), anlegen mit `/design <id>` → moddata `equip[uuid].theme` → `shop.theme` in stats.json → Profil-Dialog `#d` bekommt Klasse `th-<wert>` (CSS-Variablen + Partikel in `.ph::before`), Kopfbild aus `THEMES`.
+- Server-Börse (Mod): `/verkaufen <Preis>` nimmt das Item aus der Hand (`Compat.takeHand`, als JSON über `ItemStack.CODEC`), speichert es in `config/livestats-market.json`. `/boerse` listet, `/boerse kaufen <Nr>` gibt das Item (`Compat.giveJson`), `/boerse zurück <Nr>`. Max. 10 Angebote pro Spieler, Preis 1–5000. Kurzfassung ohne Items geht als moddata `market` an die Seite. `shop.py` bucht `mk:<id>` (Käufer zahlt) und `mksell:<id>` (Verkäufer bekommt). `shopSeen` = neuester verbuchter Zeitpunkt aus Käufen, Geschenken, Wetten und Börse.
+- Jahresrückblick: `wrapOn()` (31.12. bis Ende Jänner, `overrides.wrapped` auto|always|off), Story-Dialog `#wrd`, Banner `#wrap`, Hash `#wrapped`. Jahreswerte = jetzt − `docs/data/<server>/months.json["<Jahr>-01"]` (fetch_stats speichert beim ersten Lauf jedes Monats einen Stand), sonst seit Beginn. notify.py meldet am 31.12. ab 10 Uhr einmal.
+- Suche: Feld `#srq` unter den Reitern, Index `srIndex()` (Spieler aller Server, CATS, Orte, Galerie, Seiten). Taste `/` fokussiert.
+- Karten-Zeitreise: `worldmap.snapshot()` speichert pro Lauf `docs/map/<server>/history/<JJJJ-MM>.webp` (verkleinertes Gesamtbild, aktueller Monat wird überschrieben) und `history` in index.json. Seite: `mapTime()` mit Schieberegler.
+- ACHTUNG Namen: die Box „Kurios verglichen“ heißt `#kv` (`#cmp` ist der Spielervergleich-Dialog).

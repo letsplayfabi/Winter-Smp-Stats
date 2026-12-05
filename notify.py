@@ -237,6 +237,13 @@ def main():
         if not first and cfg["birthdays"]:
             lines.append(f"🎂 Heute hat **{pp.get('name') or 'jemand'}** Geburtstag – alles Gute! 🎉")
 
+    # Jahresrückblick freigeschaltet (31. Dezember ab 10 Uhr, einmal pro Jahr)
+    wr = ov.get("wrapped") or "auto"
+    if wr != "off" and vnow.month == 12 and vnow.day == 31 and vnow.hour >= 10 and st.get("wrapped") != vnow.year:
+        st["wrapped"] = vnow.year
+        if not first:
+            lines.append(f"🎬 **Euer Jahresrückblick {vnow.year} ist da!** Wie viele Stunden habt ihr gespielt, was war euer Lieblingsmob und wie seid ihr am öftesten gestorben? Schaut nach: {site}#wrapped")
+
     # Bingo-Gewinner und Serien-Meilensteine
     bs, ss = st.setdefault("bingo", {}), st.setdefault("streak", {})
     for sv in jl(D / "servers.json", []):

@@ -22,7 +22,7 @@ WETTE_MAX = 100        # höchster Einsatz pro Wette
 WETTE_BONUS = 1.5      # richtige Tipps: Einsatz × 1,5 + Anteil am Topf der falschen Tipps
 GESCHENK_MAX = 200     # höchstens so viel pro Geschenk
 
-# (ID, Art, Name, Preis, Wert)  –  Art: titel | farbe | banner
+# (ID, Art, Name, Preis, Wert)  –  Art: titel | farbe | banner | rahmen | effekt | design (ganzes Profil-Design)
 ARTIKEL = [
     ("t_gaffelgamer", "titel", "GaffelGamer", 30, None),
     ("t_gumbeldumbel", "titel", "GumbelDumbel", 50, None),
@@ -47,6 +47,13 @@ ARTIKEL = [
     ("r_netherit", "rahmen", "⬛ Netheritrahmen", 600, "netherit"),
     ("e_glitzer", "effekt", "✨ Glitzer-Name", 120, "glitzer"),
     ("e_regenbogen", "effekt", "🌈 Regenbogen-Name", 200, "regenbogen"),
+    ("d_nether", "design", "🔥 Nether", 150, "nether"),
+    ("d_wasser", "design", "🌊 Unterwasser", 150, "wasser"),
+    ("d_kirsch", "design", "🌸 Kirschblüte", 150, "kirsch"),
+    ("d_eis", "design", "❄️ Eispalast", 150, "eis"),
+    ("d_end", "design", "🌌 End", 200, "end"),
+    ("d_deepdark", "design", "🦇 Deep Dark", 250, "deepdark"),
+    ("d_gold", "design", "👑 Goldschatz", 300, "gold"),
 ]
 # alte IDs → neue IDs (damit schon Gekauftes erhalten bleibt)
 ALIAS = {  # alte IDs → neue IDs (damit schon Gekauftes erhalten bleibt)
@@ -173,6 +180,13 @@ def apply(D, servers, today):
                 for u in som_win[mo]:
                     gut(f"som:{mo}:{u}", u, VERDIENEN["spieler_des_monats"], f"Spieler des Monats {mo[5:]}/{mo[:4]}")
 
+    # Server-Börse: Käufer zahlt, Verkäufer bekommt die Punkte (das Item hat die Mod schon übergeben)
+    for m in md:
+        for o in m.get("market") or []:
+            if o.get("st") == "sold" and o.get("id") and f"mk:{o['id']}" not in spent:
+                spent[f"mk:{o['id']}"] = {"u": o["buyer"], "item": "boerse", "preis": o["price"], "ok": True, "t": now}
+                earned[f"mksell:{o['id']}"] = {"u": o["u"], "p": o["price"], "txt": f"Börse: {o.get('label', 'Item')} an {o.get('bname', 'jemanden')} verkauft", "t": now}
+
     # Käufe und Ausrüstung von der Mod (alle Server, nach Zeit sortiert)
     bal = {}
     for e in earned.values():
@@ -254,8 +268,9 @@ def apply(D, servers, today):
         c = e.get("color") if e.get("color") in own and e["color"] in ITEM and ITEM[e["color"]]["art"] == "farbe" else None
         fr = e.get("frame") if e.get("frame") in own and e["frame"] in ITEM and ITEM[e["frame"]]["art"] == "rahmen" else None
         fx = e.get("fx") if e.get("fx") in own and e["fx"] in ITEM and ITEM[e["fx"]]["art"] == "effekt" else None
+        th = e.get("theme") if e.get("theme") in own and e["theme"] in ITEM and ITEM[e["theme"]]["art"] == "design" else None
         shop[u] = {"bal": bal.get(u, 0), "owned": sorted(i for i in own if i in ITEM), "title": ITEM[t]["name"] if t else None, "color": ITEM[c]["wert"] if c else None,
-                   "frame": ITEM[fr]["wert"] if fr else None, "fx": ITEM[fx]["wert"] if fx else None,
+                   "frame": ITEM[fr]["wert"] if fr else None, "fx": ITEM[fx]["wert"] if fx else None, "theme": ITEM[th]["wert"] if th else None,
                    "log": [{"p": x["p"], "txt": x["txt"], "t": x["t"]} for x in sorted(log.get(u, []), key=lambda x: x["t"])[-8:]]}
     for sv in servers:
         sp = D / "data" / sv["key"] / "stats.json"
@@ -263,7 +278,8 @@ def apply(D, servers, today):
         if st:
             for p in st.get("players", []):
                 p["shop"] = shop.get(p["uuid"], {"bal": 0, "owned": []})
-            st["shopSeen"] = max([b.get("t", 0) for b in buys] or [0])
+            # bis wann alles verbucht ist – die Mod zieht alles Neuere selbst vom Kontostand ab
+            st["shopSeen"] = max([b.get("t", 0) for b in buys + gifts + bets] + [o.get("tb", 0) for m in md for o in m.get("market") or [] if o.get("st") == "sold"] + [0])
             sp.write_text(json.dumps(st, ensure_ascii=False, separators=(",", ":")))
     pot = {}
     for bid, s in spent.items():

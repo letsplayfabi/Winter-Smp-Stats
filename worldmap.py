@@ -229,6 +229,32 @@ def render(region_bytes, small=False):
     return out.getvalue()
 
 
+def snapshot(D, key, od, tiles, hist):
+    """Karten-Zeitreise: ein verkleinertes Gesamtbild der Karte pro Monat (der aktuelle Monat wird bei jedem Lauf erneuert).
+    Gibt die neue Liste der Monatsbilder zurück: [{m, x0, z0, nx, nz}]."""
+    from PIL import Image
+    if not tiles:
+        return hist
+    x0, x1 = min(t[0] for t in tiles), max(t[0] for t in tiles)
+    z0, z1 = min(t[1] for t in tiles), max(t[1] for t in tiles)
+    nx, nz = x1 - x0 + 1, z1 - z0 + 1
+    s = max(16, min(64, 4096 // max(nx, nz)))  # Pixel pro Region – höchstens 4096 px breit
+    img = Image.new("RGB", (nx * s, nz * s), (27, 36, 51))
+    for rx, rz in tiles:
+        try:
+            with Image.open(od / f"r.{rx}.{rz}.png") as t:
+                img.paste(t.convert("RGB").resize((s, s), Image.BOX), ((rx - x0) * s, (rz - z0) * s))
+        except Exception:
+            continue
+    m = datetime.now(timezone.utc).strftime("%Y-%m")
+    hd = od.parent / "history"
+    hd.mkdir(exist_ok=True)
+    img.save(hd / f"{m}.webp", "WEBP", quality=80, method=6)
+    hist = [h for h in hist if h.get("m") != m and (hd / f"{h.get('m')}.webp").exists()]
+    hist.append({"m": m, "x0": x0, "z0": z0, "nx": nx, "nz": nz})
+    return sorted(hist, key=lambda h: h["m"])[-36:]
+
+
 def job(max_per_server=1000, minutes=70):
     """Wird vom Workflow „Weltkarte zeichnen“ aufgerufen. Zeichnet neue/geänderte Regionen, die nahe am Spawn zuerst.
     Hört nach `minutes` Minuten auf und speichert – der Rest kommt beim nächsten Lauf (GitHub bricht nach 2 h ab)."""
@@ -314,8 +340,13 @@ def job(max_per_server=1000, minutes=70):
         for f in od.glob("r.*.png"):
             if [int(x) for x in f.stem.split(".")[1:3]] not in tiles:
                 f.unlink()
+        try:
+            hist = snapshot(D, sv["key"], od, tiles, idx.get("history") or [])
+        except Exception as e:
+            print(f"  Monatsbild für die Zeitreise fehlgeschlagen: {e}")
+            hist = idx.get("history") or []
         ip.write_text(json.dumps({"time": datetime.now(timezone.utc).isoformat(timespec="minutes"), "overworld": tiles, "state": state,
-                                  "missing": max(0, len(todo) - done)}, separators=(",", ":")))
+                                  "missing": max(0, len(todo) - done), "history": hist}, separators=(",", ":")))
         print(f"  {done} gezeichnet, {len(tiles)} Kacheln insgesamt" + (f", {len(todo) - done} kommen beim nächsten Lauf" if len(todo) > done else ""), flush=True)
 
 

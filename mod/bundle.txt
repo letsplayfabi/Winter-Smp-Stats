@@ -138,7 +138,7 @@ public class LiveStats implements ModInitializer {
     }
 
     // ---------- Befehle im Spiel ----------
-    static final String[] COMMANDS = {"bingo", "challenge", "serie", "advent", "seite", "rekord", "vote", "ort", "seen", "banner", "punkte", "shop", "kaufen", "titel", "farbe", "rahmen", "effekt", "wette", "schenken", "like", "sdm"};
+    static final String[] COMMANDS = {"bingo", "challenge", "serie", "advent", "seite", "rekord", "vote", "ort", "seen", "banner", "punkte", "shop", "kaufen", "titel", "farbe", "rahmen", "effekt", "design", "wette", "schenken", "like", "sdm", "verkaufen", "boerse"};
     static volatile JsonObject siteStats, siteAdvent, siteOv, siteShop, siteGallery;
     static volatile String siteKey;
     static final Path CLAIMS = FabricLoader.getInstance().getConfigDir().resolve("livestats-advent.json");
@@ -218,9 +218,10 @@ public class LiveStats implements ModInitializer {
     /** Wird von Compat im Server-Thread aufgerufen; gibt die Chat-Zeilen zurück. */
     static List<String> command(String cmd, String arg, String uuid, String name, Object player, double[] pos, String dim) {
         if (cmd.equals("ort")) return ort(arg, uuid, name, pos, dim);
-        if (cmd.equals("punkte") || cmd.equals("shop") || cmd.equals("kaufen") || cmd.equals("titel") || cmd.equals("farbe") || cmd.equals("rahmen") || cmd.equals("effekt")) return shop(cmd, arg, uuid, name);
+        if (cmd.equals("punkte") || cmd.equals("shop") || cmd.equals("kaufen") || cmd.equals("titel") || cmd.equals("farbe") || cmd.equals("rahmen") || cmd.equals("effekt") || cmd.equals("design")) return shop(cmd, arg, uuid, name);
         if (cmd.equals("wette") || cmd.equals("schenken") || cmd.equals("sdm")) return social(cmd, arg, uuid, name);
         if (cmd.equals("like")) return like(arg, uuid, name);
+        if (cmd.equals("verkaufen") || cmd.equals("boerse")) return market(cmd, arg, uuid, name, player);
         if (cmd.equals("seen")) return seen(arg);
         if (cmd.equals("banner")) return banner(arg, uuid, name);
         if (cmd.equals("rekord")) return rekord(arg, uuid, name);
@@ -229,7 +230,7 @@ public class LiveStats implements ModInitializer {
         String site = siteUrl();
         if (cmd.equals("seite")) {
             out.add("§b" + (site.isEmpty() ? "Keine Seite eingestellt." : site));
-            out.add("§7Befehle: §f/bingo /challenge /serie /advent /vote /rekord /ort /seen /banner /punkte /shop /wette /schenken /like /sdm");
+            out.add("§7Befehle: §f/bingo /challenge /serie /advent /vote /rekord /ort /seen /banner /punkte /shop /boerse /wette /schenken /like /sdm");
             return out;
         }
         if (cmd.equals("advent")) return advent(uuid, player);
@@ -671,6 +672,11 @@ public class LiveStats implements ModInitializer {
                 JsonObject b = e.getAsJsonObject();
                 if (b.get("u").getAsString().equals(uuid) && b.get("t").getAsLong() > seen) bal -= b.get("amt").getAsInt();
             }
+        // Börsen-Käufe, die die Seite noch nicht verbucht hat
+        for (JsonElement e : offers(market())) {
+            JsonObject o = e.getAsJsonObject();
+            if (o.get("st").getAsString().equals("sold") && o.get("buyer").getAsString().equals(uuid) && o.get("tb").getAsLong() > seen) bal -= o.get("price").getAsInt();
+        }
         return bal;
     }
 
@@ -699,11 +705,11 @@ public class LiveStats implements ModInitializer {
                 for (JsonElement e : siteShop.getAsJsonArray("items")) {
                     JsonObject it = e.getAsJsonObject();
                     String art = it.get("art").getAsString();
-                    if (!art.equals(last)) { out.add(art.equals("titel") ? "§bTitel:" : art.equals("farbe") ? "§bNamensfarben:" : art.equals("rahmen") ? "§bProfil-Rahmen:" : art.equals("effekt") ? "§bNamens-Effekte:" : "§bBanner:"); last = art; }
+                    if (!art.equals(last)) { out.add(art.equals("titel") ? "§bTitel:" : art.equals("farbe") ? "§bNamensfarben:" : art.equals("rahmen") ? "§bProfil-Rahmen:" : art.equals("effekt") ? "§bNamens-Effekte:" : art.equals("design") ? "§bProfil-Designs:" : "§bBanner:"); last = art; }
                     String id = it.get("id").getAsString();
                     out.add(" §f" + it.get("name").getAsString() + " §7– " + (owns(uuid, id) ? "§a✔ gekauft" : "§e" + it.get("preis").getAsInt() + " ⭐ §8/kaufen " + id));
                 }
-                out.add("§7Gekauftes anlegen: §f/titel /farbe /rahmen /effekt <id>§7, §f/banner <name>");
+                out.add("§7Gekauftes anlegen: §f/titel /farbe /rahmen /effekt /design <id>§7, §f/banner <name>");
             }
             case "kaufen" -> {
                 JsonObject it = shopItem(a);
@@ -726,6 +732,7 @@ public class LiveStats implements ModInitializer {
                 if (art.equals("farbe")) sub(sub(m, "equip"), uuid).addProperty("color", a);
                 if (art.equals("rahmen")) sub(sub(m, "equip"), uuid).addProperty("frame", a);
                 if (art.equals("effekt")) sub(sub(m, "equip"), uuid).addProperty("fx", a);
+                if (art.equals("design")) sub(sub(m, "equip"), uuid).addProperty("theme", a);
                 if (art.equals("banner")) sub(m, "banners").addProperty(uuid, it.get("wert").getAsString());
                 sub(m, "names").addProperty(uuid, name);
                 saveModData(m);
@@ -734,7 +741,7 @@ public class LiveStats implements ModInitializer {
                 out.add("§7Ist direkt angelegt und erscheint in ein paar Minuten auf der Seite.");
             }
             default -> { // titel / farbe
-                String art = cmd, key = cmd.equals("titel") ? "title" : cmd.equals("farbe") ? "color" : cmd.equals("rahmen") ? "frame" : "fx";
+                String art = cmd, key = cmd.equals("titel") ? "title" : cmd.equals("farbe") ? "color" : cmd.equals("rahmen") ? "frame" : cmd.equals("design") ? "theme" : "fx";
                 if (a.isEmpty()) { out.add("§7So geht's: §f/" + cmd + " <id> §7oder §f/" + cmd + " aus§7. Deine: " + ownedOf(uuid, art)); break; }
                 JsonObject m = modData();
                 if (a.equals("aus")) { sub(sub(m, "equip"), uuid).add(key, com.google.gson.JsonNull.INSTANCE); saveModData(m); requestRefresh(); out.add("§a✔ Abgelegt."); break; }
@@ -746,6 +753,160 @@ public class LiveStats implements ModInitializer {
                 requestRefresh();
                 out.add("§a✔ Angelegt: §f" + it.get("name").getAsString());
             }
+        }
+        return out;
+    }
+
+    // ---------- Server-Börse: /verkaufen <Preis>, /boerse [kaufen|zurück <Nr>] ----------
+    static final Path MARKET = FabricLoader.getInstance().getConfigDir().resolve("livestats-market.json");
+    static final int MARKET_MAX_OFFERS = 10, MARKET_MAX_PRICE = 5000;
+
+    static JsonObject market() {
+        try {
+            if (Files.exists(MARKET)) return JsonParser.parseString(Files.readString(MARKET)).getAsJsonObject();
+        } catch (Exception e) {
+            LOG.warn("LiveStats: {} nicht lesbar: {}", MARKET, e.toString());
+        }
+        return new JsonObject();
+    }
+
+    static JsonArray offers(JsonObject mk) {
+        if (!mk.has("offers") || !mk.get("offers").isJsonArray()) mk.add("offers", new JsonArray());
+        return mk.getAsJsonArray("offers");
+    }
+
+    /** Speichert die Börse (mit den echten Items) und schreibt eine Kurzfassung ohne Items in die Mod-Daten für die Seite. */
+    static void saveMarket(JsonObject mk) throws Exception {
+        Files.writeString(MARKET, GSON.toJson(mk));
+        JsonArray pub = new JsonArray();
+        long cut = System.currentTimeMillis() - 60L * 86400000L;
+        for (JsonElement e : offers(mk)) {
+            JsonObject o = e.getAsJsonObject().deepCopy();
+            o.remove("item");
+            String st = o.get("st").getAsString();
+            if (st.equals("open") || (st.equals("sold") && o.get("tb").getAsLong() > cut)) pub.add(o);
+        }
+        JsonObject m = modData();
+        m.add("market", pub);
+        saveModData(m);
+    }
+
+    static JsonObject offerNr(JsonObject mk, String nr) {
+        String n = nr.replace("#", "").trim();
+        for (JsonElement e : offers(mk)) {
+            JsonObject o = e.getAsJsonObject();
+            if (String.valueOf(o.get("n").getAsInt()).equals(n)) return o;
+        }
+        return null;
+    }
+
+    static String offerText(JsonObject o) {
+        return "§e#" + o.get("n").getAsInt() + " §f" + o.get("label").getAsString() + (o.get("cnt").getAsInt() > 1 ? " §7×" + o.get("cnt").getAsInt() : "")
+                + " §7– §e" + o.get("price").getAsInt() + " ⭐";
+    }
+
+    static synchronized List<String> market(String cmd, String arg, String uuid, String name, Object player) {
+        List<String> out = new ArrayList<>();
+        String[] a = (arg == null ? "" : arg.trim()).split("\\s+");
+        JsonObject mk = market();
+        JsonArray of = offers(mk);
+        long t = System.currentTimeMillis();
+        try {
+            if (cmd.equals("verkaufen")) {
+                if (a[0].isEmpty() || !a[0].matches("\\d{1,6}")) {
+                    out.add("§6§l⚖ Börse §r§7– Item in die Hand nehmen und §f/verkaufen <Preis> §7tippen.");
+                    out.add("§7Das Item wird sicher aufbewahrt, bis es jemand kauft. Zurückholen: §f/boerse zurück <Nr>");
+                    return out;
+                }
+                int price = Integer.parseInt(a[0]);
+                if (price < 1 || price > MARKET_MAX_PRICE) { out.add("§cDer Preis muss zwischen 1 und " + MARKET_MAX_PRICE + " ⭐ liegen."); return out; }
+                int mine = 0;
+                for (JsonElement e : of) { JsonObject o = e.getAsJsonObject(); if (o.get("u").getAsString().equals(uuid) && o.get("st").getAsString().equals("open")) mine++; }
+                if (mine >= MARKET_MAX_OFFERS) { out.add("§cDu hast schon " + MARKET_MAX_OFFERS + " Angebote. Hol erst eines zurück: §f/boerse zurück <Nr>"); return out; }
+                String[] it = Compat.takeHand(player);
+                if (it == null) { out.add("§cNimm zuerst das Item, das du verkaufen willst, in die Hand."); return out; }
+                int n = mk.has("next") ? mk.get("next").getAsInt() : 1;
+                JsonObject o = new JsonObject();
+                o.addProperty("n", n);
+                o.addProperty("id", "m" + t + uuid.substring(0, 8));
+                o.addProperty("u", uuid);
+                o.addProperty("name", name);
+                o.add("item", JsonParser.parseString(it[0]));
+                o.addProperty("iid", it[1]);
+                o.addProperty("cnt", Integer.parseInt(it[2]));
+                o.addProperty("label", it[3]);
+                o.addProperty("price", price);
+                o.addProperty("t", t);
+                o.addProperty("st", "open");
+                of.add(o);
+                mk.addProperty("next", n + 1);
+                try {
+                    saveMarket(mk);
+                } catch (Exception e) { // nichts verlieren: Item zurückgeben
+                    Compat.giveJson(player, it[0]);
+                    throw e;
+                }
+                requestRefresh();
+                out.add("§a✔ Angebot §e#" + n + "§a: §f" + it[3] + (o.get("cnt").getAsInt() > 1 ? " ×" + it[2] : "") + " §afür §e" + price + " ⭐");
+                out.add("§7Steht jetzt in der §f/boerse §7und in ein paar Minuten auf der Seite.");
+                return out;
+            }
+            String sub0 = a[0].toLowerCase();
+            if (sub0.equals("kaufen") || sub0.equals("zurück") || sub0.equals("zurueck")) {
+                if (a.length < 2) { out.add("§7So geht's: §f/boerse " + sub0 + " <Nr>"); return out; }
+                JsonObject o = offerNr(mk, a[1]);
+                if (o == null || !o.get("st").getAsString().equals("open")) { out.add("§cAngebot " + a[1] + " gibt es nicht (mehr). Alle Angebote: §f/boerse"); return out; }
+                boolean own = o.get("u").getAsString().equals(uuid);
+                if (sub0.equals("kaufen")) {
+                    if (own) { out.add("§7Das ist dein eigenes Angebot – zurückholen mit §f/boerse zurück " + o.get("n").getAsInt()); return out; }
+                    if (siteStats == null) { EX.execute(LiveStats::loadSite); out.add("§7Die Punkte werden gerade geladen – versuch es gleich nochmal."); return out; }
+                    int price = o.get("price").getAsInt(), bal = balance(uuid);
+                    if (bal < price) { out.add("§cDafür fehlen dir noch " + (price - bal) + " ⭐."); return out; }
+                    o.addProperty("st", "sold");
+                    o.addProperty("buyer", uuid);
+                    o.addProperty("bname", name);
+                    o.addProperty("tb", t);
+                    saveMarket(mk);
+                    Compat.giveJson(player, o.get("item").toString());
+                    requestRefresh();
+                    out.add("§a✔ Gekauft: §f" + o.get("label").getAsString() + " §7(−" + price + " ⭐, übrig: " + (bal - price) + ")");
+                    out.add("§7Die Punkte gehen an §f" + o.get("name").getAsString() + "§7.");
+                } else {
+                    if (!own) { out.add("§cDas ist nicht dein Angebot."); return out; }
+                    o.addProperty("st", "back");
+                    o.addProperty("tb", t);
+                    saveMarket(mk);
+                    Compat.giveJson(player, o.get("item").toString());
+                    requestRefresh();
+                    out.add("§a✔ Zurückgeholt: §f" + o.get("label").getAsString());
+                }
+                return out;
+            }
+            // Liste
+            out.add("§6§l⚖ Börse §r§7– kaufen mit §f/boerse kaufen <Nr>§7, verkaufen mit §f/verkaufen <Preis>");
+            int shown = 0, open = 0;
+            for (int i = of.size() - 1; i >= 0; i--) {
+                JsonObject o = of.get(i).getAsJsonObject();
+                if (!o.get("st").getAsString().equals("open")) continue;
+                open++;
+                if (shown++ < 15) out.add(" " + offerText(o) + " §8(" + (o.get("u").getAsString().equals(uuid) ? "dein Angebot" : o.get("name").getAsString()) + ")");
+            }
+            if (open == 0) out.add(" §7Gerade gibt es keine Angebote.");
+            else if (open > shown) out.add(" §7… und " + (open - 15) + " weitere auf der Seite.");
+            // Verkäufe melden, die der Verkäufer noch nicht gesehen hat
+            boolean ch = false;
+            for (JsonElement e : of) {
+                JsonObject o = e.getAsJsonObject();
+                if (o.get("u").getAsString().equals(uuid) && o.get("st").getAsString().equals("sold") && !o.has("told")) {
+                    out.add("§a✦ Verkauft: §f" + o.get("label").getAsString() + " §aan §f" + o.get("bname").getAsString() + " §a(+" + o.get("price").getAsInt() + " ⭐ in ein paar Minuten)");
+                    o.addProperty("told", true);
+                    ch = true;
+                }
+            }
+            if (ch) saveMarket(mk);
+        } catch (Exception e) {
+            LOG.warn("LiveStats Börse: {}", e.toString());
+            out.add("§cDa ist etwas schiefgelaufen: " + e.getMessage());
         }
         return out;
     }
@@ -1040,7 +1201,7 @@ public class LiveStats implements ModInitializer {
             body.addProperty("ref", cfg.githubRef);
             JsonObject md = modData();
             md.remove("seen"); // bleibt nur auf dem Server
-            if (siteKey != null && (md.has("records") || md.has("votes") || md.has("places") || md.has("banners") || md.has("buys") || md.has("equip") || md.has("bets") || md.has("gifts") || md.has("som") || md.has("likes"))) {
+            if (siteKey != null && (md.has("records") || md.has("votes") || md.has("places") || md.has("banners") || md.has("buys") || md.has("equip") || md.has("bets") || md.has("gifts") || md.has("som") || md.has("likes") || md.has("market"))) {
                 md.addProperty("server", siteKey);
                 JsonObject in = new JsonObject();
                 in.addProperty("moddata", md.toString());
@@ -1159,6 +1320,10 @@ import it.unimi.dsi.fastutil.ints.IntList;
 import java.util.List;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.world.InteractionHand;
+import com.mojang.serialization.JsonOps;
+import com.google.gson.JsonParser;
 
 /** Alles, was sich zwischen den Minecraft-Versionen (Mojang-Namen, 26.x) unterscheidet. */
 final class Compat {
@@ -1240,6 +1405,30 @@ final class Compat {
             case "minecraft:bread" -> Items.BREAD;
             default -> null;
         };
+    }
+
+    /** Börse: Item aus der Haupthand nehmen → {JSON, Item-ID, Anzahl, Anzeigename} oder null. */
+    static String[] takeHand(Object player) {
+        ServerPlayer p = (ServerPlayer) player;
+        ItemStack st = p.getMainHandItem();
+        if (st.isEmpty()) return null;
+        var ops = p.level().registryAccess().createSerializationContext(JsonOps.INSTANCE);
+        String json = ItemStack.CODEC.encodeStart(ops, st).getOrThrow().toString();
+        String[] r = {json, BuiltInRegistries.ITEM.getKey(st.getItem()).toString(), String.valueOf(st.getCount()), st.getHoverName().getString()};
+        p.setItemInHand(InteractionHand.MAIN_HAND, ItemStack.EMPTY);
+        return r;
+    }
+
+    /** Börse: gespeichertes Item (JSON) dem Spieler geben, bei vollem Inventar vor ihm ablegen. */
+    static void giveJson(Object player, String json) {
+        ServerPlayer p = (ServerPlayer) player;
+        var ops = p.level().registryAccess().createSerializationContext(JsonOps.INSTANCE);
+        ItemStack st = ItemStack.CODEC.parse(ops, JsonParser.parseString(json)).getOrThrow();
+        if (!p.getInventory().add(st)) {
+            ItemEntity drop = new ItemEntity(p.level(), p.getX(), p.getY(), p.getZ(), st);
+            drop.setNoPickUpDelay();
+            p.level().addFreshEntity(drop);
+        }
     }
 
     static boolean give(Object player, String id, int count, String name, List<String> lore, boolean firework) {
@@ -1355,6 +1544,10 @@ import net.minecraft.text.Text;
 import java.net.URI;
 import net.minecraft.text.TranslatableTextContent;
 import java.util.List;
+import net.minecraft.registry.Registries;
+import net.minecraft.util.Hand;
+import com.mojang.serialization.JsonOps;
+import com.google.gson.JsonParser;
 
 /** Alles, was sich zwischen den Minecraft-Versionen (Yarn-Namen, 1.21.x) unterscheidet. */
 final class Compat {
@@ -1436,6 +1629,26 @@ final class Compat {
             case "minecraft:bread" -> Items.BREAD;
             default -> null;
         };
+    }
+
+    /** Börse: Item aus der Haupthand nehmen → {JSON, Item-ID, Anzahl, Anzeigename} oder null. */
+    static String[] takeHand(Object player) {
+        ServerPlayerEntity p = (ServerPlayerEntity) player;
+        ItemStack st = p.getMainHandStack();
+        if (st.isEmpty()) return null;
+        var ops = p.getRegistryManager().getOps(JsonOps.INSTANCE);
+        String json = ItemStack.CODEC.encodeStart(ops, st).getOrThrow().toString();
+        String[] r = {json, Registries.ITEM.getId(st.getItem()).toString(), String.valueOf(st.getCount()), st.getName().getString()};
+        p.setStackInHand(Hand.MAIN_HAND, ItemStack.EMPTY);
+        return r;
+    }
+
+    /** Börse: gespeichertes Item (JSON) dem Spieler geben, bei vollem Inventar vor ihm ablegen. */
+    static void giveJson(Object player, String json) {
+        ServerPlayerEntity p = (ServerPlayerEntity) player;
+        var ops = p.getRegistryManager().getOps(JsonOps.INSTANCE);
+        ItemStack st = ItemStack.CODEC.parse(ops, JsonParser.parseString(json)).getOrThrow();
+        if (!p.getInventory().insertStack(st)) p.dropItem(st, false);
     }
 
     static boolean give(Object player, String id, int count, String name, List<String> lore, boolean firework) {

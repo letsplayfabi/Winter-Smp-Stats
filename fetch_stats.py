@@ -192,9 +192,25 @@ def save_moddata():
         out["bets"] = [b for b in lst("bets", {"srv": str, "week": str, "on": str, "amt": int}) if uu.match(b["on"]) and re.fullmatch(r"\d{4}-W\d{2}", b["week"])]
         out["som"] = {mo: {v: t for v, t in V.items() if uu.match(v) and uu.match(str(t))} for mo, V in (m.get("som") or {}).items() if re.fullmatch(r"\d{4}-\d{2}", mo) and isinstance(V, dict)}
         out["likes"] = {gid: [u for u in L if uu.match(str(u))][:500] for gid, L in (m.get("likes") or {}).items() if re.fullmatch(r"[A-Za-z0-9]{1,40}", gid) and isinstance(L, list)}
-        out["equip"] = {u: {k2: v2 for k2, v2 in (e or {}).items() if k2 in ("title", "color", "frame", "fx") and (v2 is None or re.fullmatch(r"[a-z0-9_]{1,30}", str(v2)))}
+        out["equip"] = {u: {k2: v2 for k2, v2 in (e or {}).items() if k2 in ("title", "color", "frame", "fx", "theme") and (v2 is None or re.fullmatch(r"[a-z0-9_]{1,30}", str(v2)))}
                         for u, e in (m.get("equip") or {}).items() if uu.match(u) and isinstance(e, dict)}
         out["banners"] = {u: b for u, b in (m.get("banners") or {}).items() if uu.match(u) and b in BAN}
+        out["market"] = []  # Server-Börse (ohne die echten Items – die bleiben auf dem Server)
+        for o in (m.get("market") or [])[-400:]:
+            try:
+                st = str(o["st"])
+                if st not in ("open", "sold") or not uu.match(str(o["u"])):
+                    continue
+                x = {"id": re.sub(r"[^A-Za-z0-9]", "", str(o["id"]))[:40], "n": int(o["n"]), "u": o["u"], "name": re.sub(r"[^A-Za-z0-9_]", "", str(o.get("name", "")))[:16],
+                     "iid": re.sub(r"[^a-z0-9_:./-]", "", str(o.get("iid", "")))[:60], "cnt": max(1, min(99, int(o.get("cnt", 1)))), "label": str(o.get("label", ""))[:60],
+                     "price": max(1, min(100000, int(o["price"]))), "t": int(o["t"]), "st": st}
+                if st == "sold":
+                    if not uu.match(str(o.get("buyer", ""))):
+                        continue
+                    x.update(buyer=o["buyer"], bname=re.sub(r"[^A-Za-z0-9_]", "", str(o.get("bname", "")))[:16], tb=int(o["tb"]))
+                out["market"].append(x)
+            except (KeyError, ValueError, TypeError):
+                continue
         d = D / "data" / key
         d.mkdir(parents=True, exist_ok=True)
         (d / "moddata.json").write_text(json.dumps(out, ensure_ascii=False, separators=(",", ":")))
@@ -504,6 +520,15 @@ def process(sv, local, first):
     for d in sorted(snaps)[:-35]:
         del snaps[d]
     sp.write_text(json.dumps(snaps, separators=(",", ":")))
+    # Monats-Zwischenstand (erster Lauf im Monat) – für den Jahresrückblick: Jahr = jetzt − Stand im Jänner
+    mp = out / "months.json"
+    months = jl(mp, {})
+    mk = today.strftime("%Y-%m")
+    if mk not in months:
+        months[mk] = {p["uuid"]: {k: p.get(k, 0) for k in keys} for p in players}
+        for k in sorted(months)[:-26]:
+            del months[k]
+        mp.write_text(json.dumps(months, separators=(",", ":")))
     players.sort(key=lambda p: p["hours"], reverse=True)
     status = {}
     if not local:
