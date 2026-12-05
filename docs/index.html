@@ -1085,6 +1085,13 @@ function mapView(){$("lb").hidden=true;$("ev").hidden=true;$("gm").hidden=true;$
   if(!SERVERS.some(s=>s.key===MS.srv))MS.srv=(SERVERS.find(s=>s.key===CUR)||SERVERS[0]||{}).key;chips(SERVERS.map(s=>[s.key,s.name]),MS.srv,k=>MS.srv=k);
   chips(Object.keys(DIM).filter(d=>L.some(x=>(x.dim||"overworld")===d)).map(d=>[d,DIM[d]]),MS.dim,k=>MS.dim=k);
   const list=L.filter(x=>(x.dim||"overworld")===MS.dim&&(MS.srv==="all"||!x.server||x.server==="all"||x.server===MS.srv));
+  // Orte ausblenden (merkt sich der Browser): alle oder einzelne Arten; ein ausgewählter Ort bleibt sichtbar
+  const HT=PREF.mapHideTypes||[],HA=!!PREF.mapHide,tOf=x=>PT[x.type]?x.type:"other",savePM=()=>{try{localStorage.setItem("lbp",JSON.stringify(PREF))}catch{}};
+  if(list.length){const f=el("div","",box,"mpf"),hb=el("button",HA?"📍 Orte einblenden":"🙈 Orte ausblenden",f,HA?"on":"");hb.setAttribute("aria-pressed",HA);hb.onclick=()=>{PREF.mapHide=!HA;savePM();mapView()};
+    const types=Object.keys(PT).filter(t=>list.some(x=>tOf(x)===t));
+    if(!HA&&types.length>1)types.forEach(t=>{const off=HT.includes(t),b=el("button",`${PT[t][0]} ${PT[t][1]}`,f,off?"":"on");b.title=off?"Einblenden":"Ausblenden";b.setAttribute("aria-pressed",!off);
+      b.onclick=()=>{PREF.mapHideTypes=off?HT.filter(x=>x!==t):[...HT,t];savePM();mapView()}})}
+  const vis=()=>list.filter(x=>x.id===sel||(!HA&&!HT.includes(tOf(x))));
   const NS="http://www.w3.org/2000/svg",mk=(t,a,p)=>{const e=document.createElementNS(NS,t);for(const k in a)e.setAttribute(k,a[k]);p&&p.append(e);return e};
   const wrap=el("div","",box,"mpw"),svg=mk("svg",{role:"img","aria-label":"Karte der Orte"},wrap),gTile=mk("g",{},svg),gGrid=mk("g",{},svg),gPts=mk("g",{},svg),info=el("div","",box);info.id="mpi";info.hidden=true;
   const xs=[0,...list.map(x=>+x.x)],zs=[0,...list.map(x=>+x.z)],AR=1.6,pad=Math.max(60,(Math.max(...xs)-Math.min(...xs))*.2,(Math.max(...zs)-Math.min(...zs))*.2);
@@ -1096,7 +1103,7 @@ function mapView(){$("lb").hidden=true;$("ev").hidden=true;$("gm").hidden=true;$
     for(let x=Math.ceil(vb.x/step)*step;x<=vb.x+vb.w;x+=step){mk("line",{x1:x,x2:x,y1:vb.y,y2:vb.y+vb.h,stroke:x?cLn:cMu,"stroke-width":k},gGrid);mk("text",{x:x+4*k,y:vb.y+14*k,"font-size":11*k,fill:cMu},gGrid).textContent="X "+x}
     for(let z=Math.ceil(vb.y/step)*step;z<=vb.y+vb.h;z+=step){mk("line",{y1:z,y2:z,x1:vb.x,x2:vb.x+vb.w,stroke:z?cLn:cMu,"stroke-width":k},gGrid);mk("text",{y:z-4*k,x:vb.x+6*k,"font-size":11*k,fill:cMu},gGrid).textContent="Z "+z}
     mk("text",{x:6*k,y:-6*k,"font-size":11*k,fill:cMu},gGrid).textContent="Spawn";mk("circle",{cx:0,cy:0,r:3*k,fill:cMu},gGrid);
-    list.forEach(x=>{const t=PT[x.type]||PT.other,g=mk("g",{class:"mpk",tabindex:0,role:"button","aria-label":x.name},gPts),on=x.id===sel;
+    vis().forEach(x=>{const t=PT[x.type]||PT.other,g=mk("g",{class:"mpk",tabindex:0,role:"button","aria-label":x.name},gPts),on=x.id===sel;
       mk("circle",{cx:x.x,cy:x.z,r:(on?11:8)*k,fill:t[2],stroke:on?cFg:cBg,"stroke-width":(on?3:2)*k},g);
       const lb=mk("text",{x:+x.x+12*k,y:+x.z+4*k,"font-size":13*k,fill:cFg,stroke:cBg,"stroke-width":3*k,"paint-order":"stroke","font-weight":on?700:500},g);lb.textContent=t[0]+" "+x.name;
       const pick=()=>{sel=x.id;MAPF=x.id;draw();show(x)};g.onclick=e=>{if(!moved)pick()};g.onkeydown=e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();pick()}}})};

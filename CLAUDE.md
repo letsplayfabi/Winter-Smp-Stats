@@ -114,3 +114,4 @@ Sprache: Antworte immer auf Deutsch. Der Besitzer ist kein Profi-Entwickler – 
 - Suche: Feld `#srq` unter den Reitern, Index `srIndex()` (Spieler aller Server, CATS, Orte, Galerie, Seiten). Taste `/` fokussiert.
 - Karten-Zeitreise: `worldmap.snapshot()` speichert pro Lauf `docs/map/<server>/history/<JJJJ-MM>.webp` (verkleinertes Gesamtbild, aktueller Monat wird überschrieben) und `history` in index.json. Seite: `mapTime()` mit Schieberegler.
 - ACHTUNG Namen: die Box „Kurios verglichen“ heißt `#kv` (`#cmp` ist der Spielervergleich-Dialog).
+- Karte: Besucher können Orte ausblenden (Knopf „Orte ausblenden“ + Chips pro Art), gespeichert in `PREF.mapHide` / `PREF.mapHideTypes`. Ein ausgewählter Ort (MAPF/Tabelle/Suche) bleibt immer sichtbar.
