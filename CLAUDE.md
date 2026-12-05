@@ -95,3 +95,14 @@ Sprache: Antworte immer auf Deutsch. Der Besitzer ist kein Profi-Entwickler – 
 ## Offene Ideen
 - Mod bauen, auf beiden Servern installieren und konfigurieren.
 - Eigene Domain für die Seite (optional).
+
+## Galerie-Bilder über Discord
+- `discord_gallery.py` (läuft in update-stats.yml, continue-on-error) holt Bilder aus einem Discord-Kanal über die Bot-API. Secrets: `DISCORD_BOT_TOKEN`, `DISCORD_GALLERY_CHANNEL`. Bot braucht „Message Content Intent“ und im Kanal die Rechte Kanal ansehen, Nachrichtenverlauf lesen, Reaktionen hinzufügen.
+- Neue Bilder: `docs/gallery/d<attachment-id>.jpg` (+ `td…` Vorschau), Eintrag in `docs/gallery.json` mit `src:"discord"`, `pending:true` (außer `overrides.galleryAuto`). Stand: `docs/data/discord-gallery.json` (`last` = letzte Nachrichten-ID).
+- Seite zeigt keine `pending`-Bilder (galLoad filtert). Admin-Galerie: „✅ Freigeben“ löscht `pending`.
+
+## Kurios verglichen
+- `CMP` in index.html: Liste [Wert holen, Mindestwert, "h"/"s" (hat/habt bzw. ist/seid), Text]. `cmpBox(data)` zeigt 3 zufällige Vergleiche für den Server (Box `#cmp` unter „Wusstest du?“), `cmpOf(pb,p)` 4 im Profil. Ausschaltbar im Admin: `overrides.showCompare`. Hilfsfunktion heißt `cz` (`fz` ist schon vergeben).
+
+## /ort-Orte im Admin bearbeiten/löschen
+- `overrides.placesEdit[id]` = geänderte Felder (name, type, dim, x, y, z, gallery, desc) – Seite (GPLACES) und Admin mischen sie über die Mod-Daten. `overrides.placesDeleted` = gelöschte IDs: Seite und Admin blenden sie aus, `fetch_stats.save_moddata` lässt sie aus moddata.json weg. Im Admin heißt die Variable `GPE` (`PEDIT` gehört den Umfragen).

@@ -142,7 +142,7 @@ dialog#gl{max-width:min(1100px,96vw);width:96%}#glc img{width:100%;max-height:70
 <nav class="nav" id="nav"></nav>
 <div id="bday" hidden></div>
 <section id="lb"><header><div><h1 id="t">Server Leaderboard</h1><p class="sub" id="s"></p><p class="ex" id="stt"></p><p class="ex" id="mine"></p><p class="ex" id="wk"></p></div><div class="hr"><button class="dc" id="setb">⚙️ Einstellungen</button><button class="dc" id="cmpb" hidden>⚖️ Vergleichen</button><a class="dc" id="dcl" target="_blank" rel="noopener" hidden></a></div></header>
-<p class="ex" id="i"></p><div id="ctl"></div><div id="dash" class="chal db" hidden></div><div id="tot"></div><div id="poll" class="chal pl" hidden></div><div id="som" class="chal sm" hidden></div><div id="goals" hidden></div><div id="chal" class="chal" hidden></div><div id="strk" class="chal sk" hidden></div><div id="bingo" class="chal bg" hidden></div><div id="fact" class="fact" hidden></div><div class="grid" id="g"></div><section id="act" class="act" hidden></section><footer id="f"></footer></section>
+<p class="ex" id="i"></p><div id="ctl"></div><div id="dash" class="chal db" hidden></div><div id="tot"></div><div id="poll" class="chal pl" hidden></div><div id="som" class="chal sm" hidden></div><div id="goals" hidden></div><div id="chal" class="chal" hidden></div><div id="strk" class="chal sk" hidden></div><div id="bingo" class="chal bg" hidden></div><div id="fact" class="fact" hidden></div><div id="cmp" class="fact" hidden></div><div class="grid" id="g"></div><section id="act" class="act" hidden></section><footer id="f"></footer></section>
 <section id="ev" hidden></section>
 <section id="gm" hidden></section>
 <section id="ga" hidden></section>
@@ -228,7 +228,7 @@ function profile(p){const w0=p;p=p._p||p;
   if(BADGE.profile&&p.badges&&p.badges.length){el("h3","🏆 Erfolge",pb);p.badges.forEach(a=>el("div",`${a.icon||"🏆"} ${a.title}`+(a.desc?" – "+a.desc:""),pb,"death"))}
   mini(pb,"Todesursachen",cs,null,c);mini(pb,"Meistgetötete Mobs",p.top_mobs,MOB,c);mini(pb,"Meistabgebaute Blöcke",p.top_blocks,null,c);
   mini(pb,"Gereist nach Art (km)",Object.entries(p.travel).sort((a,z)=>z[1]-a[1]),TRAV,c);
-  styleOf(pb,p,c);placesOf(pb,p);progOf(pb,p);heatOf(pb,p,c);
+  styleOf(pb,p,c);cmpOf(pb,p);placesOf(pb,p);progOf(pb,p);heatOf(pb,p,c);
   if(OV.showBestiary!==false){const r=el("p","",pb),a=el("a",`📖 Bestiarium von ${p.display_name} ansehen`,r);a.href="#bestiary";a.style.color="var(--ac)";a.onclick=()=>{BST.srv=CUR;BST.u=p.uuid;$("d").close();if(location.hash==="#bestiary")bestiary()}}
   const pbar=el("div","",pb);pbar.style.cssText="display:flex;gap:8px;flex-wrap:wrap";
   const sb=el("button","📸 Als Bild teilen",pbar);sb.onclick=()=>shareCard(p,sb,pb);
@@ -444,7 +444,7 @@ async function server(k){
   const sv=(OV.servers&&OV.servers[sv0.key])||(!OV.servers&&sv0===SERVERS[0]?OV:{}),o=sv.players||{},s=sv.site||{},lab=sv.categories||{},CM=Object.fromEntries([...CATS,...Object.values(EXTRA)].map(c=>[c[0],c])),
     defOn=[...CATS.map(c=>c[0]),...(sv0.extra||[])].filter(x=>!(sv0.hide||[]).includes(x)),cats=[...(sv.enabled||defOn).map(x=>CM[x]).filter(Boolean),...(OV.custom||[]).filter(c=>!c.server||c.server==="all"||c.server===sv0.key).map(c=>["c_"+c.id,c.name,1,p=>+((c.values||{})[p.uuid])||0,v=>n(v)+(c.unit?" "+c.unit:""),0,!c.points])];
   let data=d.players.map(p=>{const x=o[p.uuid]||o[p.name]||{},sh=OV.showShop!==false?p.shop||{}:{};return{...p,display_name:x.display_name||p.name,title:x.title||"",stitle:sh.title||"",frame:sh.frame||"",fx:sh.fx||"",hidden:!!x.hidden,color:x.color||sh.color||"",quote:x.quote||""}}).filter(p=>!p.hidden);
-  badges(data,sv0.key);status(d,k);await deltas(sv0.key,data,cats,d);FACT.list=factPool(data);FACT.i=0;factBox();await goalsBox(sv0);
+  badges(data,sv0.key);status(d,k);await deltas(sv0.key,data,cats,d);FACT.list=factPool(data);FACT.i=0;factBox();cmpBox(data);await goalsBox(sv0);
   $("wk").textContent="";if(PREF.period==="week"){const w=await weekView(sv0.key,data,d);if(w){data=w.data;cats.splice(0,cats.length,...cats.filter(c=>!String(c[0]).startsWith("c_")));$("wk").textContent=w.label}else $("wk").textContent="Für die Wochenansicht fehlen noch Daten – sie ist ab morgen verfügbar."}$("cmpb").hidden=data.length<2;
   $("t").textContent=s.title||sv0.name+" Leaderboard";document.title=$("t").textContent;
   $("s").textContent=`Minecraft • ${data.length} Spieler • ${cats.length} Kategorien`;
@@ -553,7 +553,7 @@ function recCode(k,score){const g=REC_GAMES.indexOf(k);if(g<0||score==null)retur
 let RECP=null;const GPLACES=[],GBAN={},RECRAW={},LIKES={};
 const recLoad=()=>RECP||(RECP=Promise.all(SERVERS.map(s=>fetch(`data/${s.key}/moddata.json`,{cache:"no-cache"}).then(r=>r.ok?r.json():{}).catch(()=>({}))))
   .then(L=>{const best={},names={},votes={};L.forEach((m,si)=>{Object.assign(names,m.names||{});Object.assign(GBAN,m.banners||{});for(const[g,L]of Object.entries(m.likes||{}))L.forEach(u=>(LIKES[g]=LIKES[g]||new Set()).add(u));
-    (m.places||[]).forEach(q=>GPLACES.push({...q,server:SERVERS[si].key,type:q.type||"other",desc:"Im Spiel mit /ort gespeichert",game:1}));
+    (m.places||[]).filter(q=>!(OV.placesDeleted||[]).includes(q.id)).forEach(q=>{const e=(OV.placesEdit||{})[q.id]||{};GPLACES.push({...q,server:SERVERS[si].key,type:"other",desc:"Im Spiel mit /ort gespeichert",...e,game:1})});
     for(const[u,G]of Object.entries(m.records||{}))for(const[gi,arr]of Object.entries(G)){const k=REC_GAMES[+gi];if(!k)continue;for(const[sc,day]of arr){(RECRAW[k]=RECRAW[k]||[]).push({u,v:sc,day});const b=(best[k]=best[k]||{});if(b[u]==null||(REC_LOW[k]?sc<b[u]:sc>b[u]))b[u]=sc}}
     for(const[pid,V]of Object.entries(m.votes||{}))Object.assign(votes[pid]=votes[pid]||{},V)});
     const nm=u=>Object.values(OV.servers||{}).map(s=>((s.players||{})[u]||{}).display_name).find(Boolean)||names[u]||"?";
@@ -744,6 +744,49 @@ function newsCheck(force){if(OV.showNews===false&&!force)return;const L=OV.news&
   el("div","Was ist neu?",w,"tag");el("h2",N.title||"Neuigkeiten",w);if(N.id)el("p",new Date(N.id.slice(0,10)+"T12:00").toLocaleDateString("de-AT",{day:"numeric",month:"long",year:"numeric"}),w,"hmi");
   const ul=el("ul","",w);ul.style.cssText="padding-left:18px;line-height:1.6";(N.items||[]).forEach(t=>el("li",t,ul));
   el("button","Alles klar!",w,"fnb").onclick=()=>{try{localStorage.setItem("lbnews",N.id)}catch{}d.close()};d.showModal()}
+// ---------- Kurios verglichen ----------
+// [Wert holen, Mindestwert, "h" (hat/habt) oder "s" (ist/seid), Text danach]
+const cz=v=>v>=10?n(Math.round(v)):n(v);
+const CMP=[
+  [p=>p.km_travelled,42.2,"s",v=>`${cz(v)} km unterwegs gewesen – das sind ${cz(v/42.195)} Marathons.`],
+  [p=>p.km_travelled,300,"s",v=>`${cz(v)} km gereist – damit könnte man ${cz(v/2850)}× die ganze Donau entlang (2.850 km).`],
+  [p=>p.km_travelled,1000,"s",v=>`${cz(v)} km gereist – ${cz(v/40075*100)} % einer Reise einmal um die Erde.`],
+  [p=>p.blocks_mined,2500,"h",v=>`${cz(v)} Blöcke abgebaut – 1 Block ist 1 m³, das füllt ${cz(v/2500)} Olympia-Schwimmbecken.`],
+  [p=>p.blocks_mined,100000,"h",v=>`${cz(v)} Blöcke abgebaut – das sind ${cz(v/2.6e6*100)} % der Cheops-Pyramide.`],
+  [p=>p.blocks_mined,200,"h",v=>`${cz(v)} Blöcke abgebaut – genug Erde für ${cz(v/10)} volle Lkw-Ladungen.`],
+  [p=>p.jumps,500,"s",v=>`${cz(v)}× gesprungen – übereinander gestapelt (1,25 m pro Sprung) sind das ${cz(v*1.25)} m, ${v*1.25>=8849?cz(v*1.25/8849)+"× der Mount Everest":v*1.25>=3798?cz(v*1.25/3798)+"× der Großglockner":cz(v*1.25/136)+"× der Stephansdom"}.`],
+  [p=>p.minutes,60,"h",v=>`${cz(v/20)} Minecraft-Tage erlebt (ein Tag dauert 20 Minuten).`],
+  [p=>p.minutes,600,"h",v=>`${cz(v/60)} Stunden gespielt – in der Zeit könnte man ${cz(v/60/9.5)}× von Wien nach New York fliegen.`],
+  [p=>p.minutes,1440,"h",v=>`${cz(v/60)} Stunden gespielt – das ist ${cz(v/60/11.4)}× die komplette Herr-der-Ringe-Trilogie (Langfassung).`],
+  [p=>p.minutes,6000,"h",v=>`${cz(v/60)} Stunden gespielt – so viel wie ${cz(v/60/38.5)} Arbeitswochen.`],
+  [p=>p.deaths,14,"s",v=>`${cz(v)}× gestorben – eine Katze hat 7 Leben, das wären ${cz(v/7)} Katzen.`],
+  [p=>p.deaths,3,"s",v=>`${cz(v)}× gestorben – mit ${cz(v)} Totems der Unsterblichkeit wäre das nie passiert.`],
+  [p=>p.damage,100,"h",v=>`${cz(v/2)} Herzen Schaden ausgeteilt – damit könnte man den Enderdrachen (100 Herzen) ${cz(v/2/100)}× besiegen.`],
+  [p=>p.damage,150,"h",v=>`${cz(v/2)} Herzen Schaden ausgeteilt – das reicht für ${cz(v/2/150)} Wither.`],
+  [p=>(p.f||{}).fall_m,100,"s",v=>`${cz(v)} m tief gefallen – ${v>=10994?"das ist "+cz(v/10994)+"× so tief wie der Marianengraben":"so tief wie "+cz(v/4000)+" Fallschirmsprünge aus 4.000 m Höhe"}.`],
+  [p=>(p.f||{}).eaten,50,"h",v=>`${cz(v)}× gegessen – bei 3 Mahlzeiten am Tag reicht das für ${cz(v/3)} Tage.`],
+  [p=>p.diamonds,10,"h",v=>`${cz(v)} Diamanterze abgebaut – genug für ${cz(v/29)} komplette Diamant-Rüstungen samt Schwert und Spitzhacke.`],
+  [p=>(p.f||{}).fish,20,"h",v=>`${cz(v)} Fische geangelt – genug für ${cz(v/4)} Familien-Fischessen.`],
+  [p=>(p.ch||{}).swim,1,"s",v=>`${cz(v)} km geschwommen – das sind ${cz(v/34)}× der Ärmelkanal.`],
+  [p=>(p.x||{}).aviate_km,10,"s",v=>`${cz(v)} km mit der Elytra geflogen – ${v>=145?cz(v/145)+"× von Graz nach Wien":cz(v/8.6)+"× quer durch Wien"}.`],
+  [p=>(p.ch||{}).logs,50,"h",v=>`${cz(v)} Baumstämme gefällt – ungefähr ${cz(v/5)} Bäume, ein kleiner Wald!`],
+  [p=>(p.ch||{}).climb,50,"s",v=>`${cz(v)} m geklettert – das sind ${cz(v/3)} Stockwerke.`],
+  [p=>(p.ch||{}).cake,14,"h",v=>`${cz(v)} Kuchenstücke gegessen – das sind ${cz(v/7)} ganze Kuchen oder ${cz(v/7/2)} Geburtstagsfeiern.`],
+  [p=>p.entities_killed,500,"h",v=>`${cz(v)} Mobs besiegt – damit wäre ein ganzes Fußballstadion zu ${cz(v/50000*100)} % voll.`],
+  [p=>(p.ch||{}).torches,200,"h",v=>`${cz(v)} Fackeln gebastelt – genug, um eine ${cz(v*8/1000)} km lange Straße alle 8 Blöcke zu beleuchten.`]];
+function cmpList(D,one){const tot=k=>D.reduce((a,p)=>a+(+k(p)||0),0),out=[];
+  CMP.forEach(([get,min,vb,tx])=>{let v;try{v=tot(get)}catch{return}if(!(v>=min))return;
+    const subj=one?`${one.display_name} ${vb==="h"?"hat":"ist"}`:`Zusammen ${vb==="h"?"habt":"seid"} ihr`;out.push(subj+" "+tx(v))});
+  for(let i=out.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[out[i],out[j]]=[out[j],out[i]]}return out}
+const CMPS={list:[],i:0};
+function cmpBox(D){const b=$("cmp");if(!b)return;if(D){CMPS.list=cmpList(D);CMPS.i=0}b.replaceChildren();
+  if(OV.showCompare===false||D&&D.length<1||CMPS.list.length<1){b.hidden=true;return}b.hidden=false;
+  el("div","📏 Kurios verglichen",b,"fh");const r=el("div","",b,"fb"),t=el("div","",r,"ft"),L=CMPS.list;
+  for(let k=0;k<Math.min(3,L.length);k++)el("div","• "+L[(CMPS.i+k)%L.length],t);
+  if(L.length>3)el("button","Neue Vergleiche",r,"fnb").onclick=()=>{CMPS.i+=3;cmpBox()}}
+function cmpOf(pb,p){if(OV.showCompare===false)return;const L=cmpList([p],p).slice(0,4);if(!L.length)return;
+  el("h3","📏 Kurios verglichen",pb);const u=el("div","",pb,"fact");L.forEach(t=>{t=t.replace(p.display_name+" ","");el("div","• "+t[0].toUpperCase()+t.slice(1),u)});
+  u.firstChild&&(u.style.lineHeight="1.9")}
 // ---------- Spielstil + „Wer spielt wie du?“ ----------
 const AX=[["Bergbau","⛏️ Bergmann",p=>p.blocks_mined],["Erkunden","🧭 Entdecker",p=>p.km_travelled*40],["Kampf","⚔️ Kämpfer",p=>p.entities_killed*3],
   ["Farmen","🌾 Farmer",p=>{const c=p.ch||{};return(c.crops||0)+(c.bred||0)*6+(c.fish||0)*8+(c.farm_animals||0)*4}],["Bauen","🧱 Baumeister",p=>p.items_used],
@@ -957,7 +1000,7 @@ function chalBox(d,data){const b=$("chal");b.replaceChildren();const c=d.challen
   const L=c.last,w=L&&(L.ranking||[]).find(r=>by.has(r[0]));
   if(w)el("p",`Letzte Woche (${L.label}): 🏆 ${by.get(w[0]).display_name} mit ${fmt(w[2],L)}`,b,"chlast")}
 let GSORT="new",GAL=[],GF="all",GI=0,GALP=null;
-const galLoad=()=>GALP||(GALP=fetch("gallery.json",{cache:"no-cache"}).then(r=>r.json()).then(j=>(j.items||[]).sort((a,b)=>(b.date||"").localeCompare(a.date||""))).catch(()=>[]));
+const galLoad=()=>GALP||(GALP=fetch("gallery.json",{cache:"no-cache"}).then(r=>r.json()).then(j=>(j.items||[]).filter(g=>!g.pending).sort((a,b)=>(b.date||"").localeCompare(a.date||""))).catch(()=>[]));
 async function gallery(){$("lb").hidden=true;$("ev").hidden=true;$("gm").hidden=true;$("mp").hidden=true;$("bs").hidden=true;$("av").hidden=true;$("sh").hidden=true;$("zt").hidden=true;const box=$("ga");box.hidden=false;document.title="Galerie";box.replaceChildren();el("h1","Galerie",box);
   GAL=await galLoad();await recLoad();const NR=new Map([...GAL].sort((a,z)=>a.id<z.id?-1:1).map((g,i)=>[g.id,i+1])),lk=g=>(LIKES[g.id]||new Set()).size;
   if(GSORT==="top")GAL=[...GAL].sort((a,z)=>lk(z)-lk(a)||(z.date||"").localeCompare(a.date||""));

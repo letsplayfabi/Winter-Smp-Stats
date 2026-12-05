@@ -157,8 +157,11 @@ def save_moddata():
             if re.fullmatch(r"[A-Za-z0-9_-]{1,40}", pid) and isinstance(V, dict):
                 out["votes"][pid] = {u: int(v) for u, v in V.items() if uu.match(u) and 1 <= int(v) <= 9}
         out["places"] = []
+        gone = set(jl(D / "overrides.json", {}).get("placesDeleted") or [])  # im Admin gelöscht
         for o in (m.get("places") or [])[:300]:
             try:
+                if re.sub(r"[^A-Za-z0-9]", "", str(o.get("id", "")))[:20] in gone:
+                    continue
                 ok = isinstance(o, dict) and uu.match(str(o.get("owner", ""))) and o.get("dim") in ("overworld", "nether", "end")
                 ok and out["places"].append({"id": re.sub(r"[^A-Za-z0-9]", "", str(o.get("id", "")))[:20], "name": str(o.get("name", ""))[:40],
                                       "x": int(o["x"]), "y": int(o.get("y", 64)), "z": int(o["z"]), "dim": o["dim"], "owner": o["owner"]})
