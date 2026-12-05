@@ -62,6 +62,19 @@
       "date": "2026-11-21",
       "server": "winter",
       "desc": ""
+    },
+    {
+      "id": "d1578827078437175327",
+      "image": "gallery/d1578827078437175327.jpg",
+      "thumb": "gallery/td1578827078437175327.jpg",
+      "title": "Letsplayfabi's Trading Hall",
+      "by": "Letsplayfabi",
+      "date": "2026-12-05",
+      "server": "all",
+      "desc": "",
+      "src": "discord",
+      "discordUser": "710071542645653535",
+      "pending": true
     }
   ]
 }
