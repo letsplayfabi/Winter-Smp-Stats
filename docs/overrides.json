@@ -185,11 +185,13 @@
     },
     {
       "id": "c1795288605413",
-      "name": "Bingo (Sieg=5 Fertig=3 Reihe=1)",
+      "name": "Bingo (Sieg=3 Fertig=1)",
       "unit": "",
       "server": "winter",
       "points": false,
-      "values": {}
+      "values": {
+        "f7aa0c49-9af4-4f7c-901e-334ef4cf4c5f": 3
+      }
     },
     {
       "id": "c1795288641605",
@@ -197,7 +199,9 @@
       "unit": "",
       "server": "winter",
       "points": false,
-      "values": {}
+      "values": {
+        "f7aa0c49-9af4-4f7c-901e-334ef4cf4c5f": 1
+      }
     }
   ],
   "goals": [
