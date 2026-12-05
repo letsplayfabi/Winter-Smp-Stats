@@ -25,6 +25,11 @@ jobs:
           EXAROTON_TOKEN: ${{ secrets.EXAROTON_TOKEN }}
           EXAROTON_SERVER_ID: ${{ secrets.EXAROTON_SERVER_ID }}
           EXAROTON_SERVER_ID_2: ${{ secrets.EXAROTON_SERVER_ID_2 }}
+      - run: python discord_gallery.py
+        continue-on-error: true   # Bilder aus dem Discord-Galerie-Kanal holen (nur wenn die Secrets gesetzt sind)
+        env:
+          DISCORD_BOT_TOKEN: ${{ secrets.DISCORD_BOT_TOKEN }}
+          DISCORD_GALLERY_CHANNEL: ${{ secrets.DISCORD_GALLERY_CHANNEL }}
       - run: python notify.py
         continue-on-error: true   # Discord-Probleme dürfen die Statistik nicht blockieren
         env:
@@ -32,5 +37,5 @@ jobs:
       - run: |
           git config user.name "stats-bot"; git config user.email "bot@users.noreply.github.com"
           mkdir -p docs/map && touch docs/map/.gitkeep
-          git add -A docs/data docs/servers.json docs/skins docs/map
+          git add -A docs/data docs/servers.json docs/skins docs/map docs/gallery docs/gallery.json
           git diff --cached --quiet || (git commit -m "Statistiken aktualisiert" && git pull --rebase && git push)
