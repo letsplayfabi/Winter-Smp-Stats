@@ -164,7 +164,8 @@ def save_moddata():
                     continue
                 ok = isinstance(o, dict) and uu.match(str(o.get("owner", ""))) and o.get("dim") in ("overworld", "nether", "end")
                 ok and out["places"].append({"id": re.sub(r"[^A-Za-z0-9]", "", str(o.get("id", "")))[:20], "name": str(o.get("name", ""))[:40],
-                                      "x": int(o["x"]), "y": int(o.get("y", 64)), "z": int(o["z"]), "dim": o["dim"], "owner": o["owner"]})
+                                      "x": int(o["x"]), "y": int(o.get("y", 64)), "z": int(o["z"]), "dim": o["dim"], "owner": o["owner"],
+                                      **({"status": o["status"]} if o.get("status") in ("geplant", "bau", "fertig") else {})})
             except (ValueError, TypeError, KeyError):
                 continue
         BAN = {"wald", "ozean", "nether", "end", "schnee", "wueste", "kirsch", "hoehle", "gold", "nacht", "sonne", "polar", "lava", "diamant", "regenbogen"}
@@ -195,6 +196,24 @@ def save_moddata():
         out["equip"] = {u: {k2: v2 for k2, v2 in (e or {}).items() if k2 in ("title", "color", "frame", "fx", "theme") and (v2 is None or re.fullmatch(r"[a-z0-9_]{1,30}", str(v2)))}
                         for u, e in (m.get("equip") or {}).items() if uu.match(u) and isinstance(e, dict)}
         out["banners"] = {u: b for u, b in (m.get("banners") or {}).items() if uu.match(u) and b in BAN}
+        out["requests"] = []  # Suchaufträge der Börse
+        for o in (m.get("requests") or [])[-400:]:
+            try:
+                st = str(o["st"])
+                if st not in ("open", "back", "done", "taken") or not uu.match(str(o["u"])):
+                    continue
+                x = {"id": re.sub(r"[^A-Za-z0-9]", "", str(o["id"]))[:40], "n": int(o["n"]), "u": o["u"], "name": re.sub(r"[^A-Za-z0-9_]", "", str(o.get("name", "")))[:16],
+                     "iid": re.sub(r"[^a-z0-9_:./-]", "", str(o.get("iid", "")))[:60], "cnt": max(1, min(2304, int(o.get("cnt", 1)))), "label": str(o.get("label", ""))[:60],
+                     "price": max(1, min(100000, int(o["price"]))), "t": int(o["t"]), "st": st}
+                if st != "open":
+                    x["td"] = int(o.get("td", o["t"]))
+                if st in ("done", "taken"):
+                    if not uu.match(str(o.get("seller", ""))):
+                        continue
+                    x.update(seller=o["seller"], sname=re.sub(r"[^A-Za-z0-9_]", "", str(o.get("sname", "")))[:16])
+                out["requests"].append(x)
+            except (KeyError, ValueError, TypeError):
+                continue
         out["market"] = []  # Server-Börse (ohne die echten Items – die bleiben auf dem Server)
         for o in (m.get("market") or [])[-400:]:
             try:
@@ -269,6 +288,53 @@ def hour_slots(t0, t1):
         out.append((t.weekday(), t.hour, (nxt - t).total_seconds() / 60))
         t = nxt
     return out
+
+
+def thin_snaps(snaps, today, daily=35, weeks=156):
+    """Die letzten `daily` Tage bleiben Tag für Tag, ältere nur noch einmal pro Woche (der letzte Tag jeder Woche,
+    meist der Sonntag) – höchstens `weeks` Wochen (3 Jahre). So reicht das Rennen weit zurück, die Datei bleibt klein."""
+    cut = (today - timedelta(days=daily)).isoformat()
+    last = {}
+    for d in sorted(snaps):
+        if d < cut:
+            y, w, _ = date.fromisoformat(d).isocalendar()
+            last[(y, w)] = d  # sortiert → am Ende steht der letzte Tag der Woche
+    keep = set(sorted(last.values())[-weeks:])
+    for d in list(snaps):
+        if d < cut and d not in keep:
+            del snaps[d]
+
+
+def weekrecords(out, snaps, keys, players, today):
+    """Server-Rekordtafel: der höchste Wert, den ein Spieler (und der ganze Server) je in einer Woche (Mo–So) geschafft hat.
+    Woche = Stand am Ende der Woche (bzw. jetzt) − Stand am Sonntag davor. Rechnet auch die Wochen nach, die noch in snapshots.json stehen."""
+    rp = out / "weekrecords.json"
+    rec = jl(rp, {})
+    names = {p["uuid"]: p["name"] for p in players}
+    days = sorted(snaps)
+    mondays = sorted({(date.fromisoformat(d) - timedelta(days=date.fromisoformat(d).weekday())) for d in days})
+    for mo in mondays:
+        before = [d for d in days if d < mo.isoformat()]
+        inside = [d for d in days if mo.isoformat() <= d <= (mo + timedelta(days=6)).isoformat()]
+        if not before or not inside:
+            continue
+        a, b = snaps[before[-1]], snaps[inside[-1]]
+        if (date.fromisoformat(inside[-1]) - date.fromisoformat(before[-1])).days > 8:
+            continue
+        wk = f"{mo.isocalendar()[0]}-W{mo.isocalendar()[1]:02d}"
+        for k in keys:
+            vals = {u: v.get(k, 0) - (a.get(u) or {}).get(k, 0) for u, v in b.items() if u in a}
+            vals = {u: v for u, v in vals.items() if v > 0}
+            if not vals:
+                continue
+            r = rec.setdefault(k, {})
+            u, v = max(vals.items(), key=lambda x: x[1])
+            if v > (r.get("player") or {}).get("v", 0):
+                r["player"] = {"v": round(v, 2), "u": u, "name": names.get(u, ""), "week": wk, "mon": mo.isoformat()}
+            tot = sum(vals.values())
+            if tot > (r.get("server") or {}).get("v", 0):
+                r["server"] = {"v": round(tot, 2), "week": wk, "mon": mo.isoformat(), "n": len(vals)}
+    rp.write_text(json.dumps(rec, separators=(",", ":")))
 
 
 def activity(out, players):
@@ -517,9 +583,9 @@ def process(sv, local, first):
     snaps = json.loads(sp.read_text()) if sp.exists() else {}
     keys = ["minutes", "player_kills", "deaths", "km_travelled", "blocks_mined", "items_used", "entities_killed", "damage", "diamonds", "jumps"]
     snaps[today.isoformat()] = {p["uuid"]: {**{k: p.get(k, 0) for k in keys}, "x": p.get("x", {})} for p in players}
-    for d in sorted(snaps)[:-35]:
-        del snaps[d]
+    thin_snaps(snaps, today)
     sp.write_text(json.dumps(snaps, separators=(",", ":")))
+    weekrecords(out, snaps, keys, players, today)
     # Monats-Zwischenstand (erster Lauf im Monat) – für den Jahresrückblick: Jahr = jetzt − Stand im Jänner
     mp = out / "months.json"
     months = jl(mp, {})

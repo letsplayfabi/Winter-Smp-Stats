@@ -55,6 +55,8 @@ ARTIKEL = [
     ("d_deepdark", "design", "🦇 Deep Dark", 250, "deepdark"),
     ("d_gold", "design", "👑 Goldschatz", 300, "gold"),
 ]
+# Einmalige / limitierte Artikel: ID → wie oft es ihn insgesamt gibt
+MAX = {"t_gaffelgamer": 1}
 # alte IDs → neue IDs (damit schon Gekauftes erhalten bleibt)
 ALIAS = {  # alte IDs → neue IDs (damit schon Gekauftes erhalten bleibt)
     "t_lavataucher": "t_gaffelgamer",
@@ -187,6 +189,18 @@ def apply(D, servers, today):
                 spent[f"mk:{o['id']}"] = {"u": o["buyer"], "item": "boerse", "preis": o["price"], "ok": True, "t": now}
                 earned[f"mksell:{o['id']}"] = {"u": o["u"], "p": o["price"], "txt": f"Börse: {o.get('label', 'Item')} an {o.get('bname', 'jemanden')} verkauft", "t": now}
 
+    # Suchaufträge: beim Erstellen reserviert, zurückgezogen → zurück, erfüllt → an den Lieferanten
+    for m in md:
+        for o in m.get("requests") or []:
+            if not o.get("id"):
+                continue
+            if f"rq:{o['id']}" not in spent:
+                spent[f"rq:{o['id']}"] = {"u": o["u"], "item": "suchauftrag", "preis": o["price"], "ok": True, "t": now}
+            if o.get("st") == "back" and f"rqback:{o['id']}" not in earned:
+                earned[f"rqback:{o['id']}"] = {"u": o["u"], "p": o["price"], "txt": f"Suchauftrag zurückgezogen: {o.get('label', 'Item')}", "t": now}
+            if o.get("st") in ("done", "taken") and f"rqsell:{o['id']}" not in earned:
+                earned[f"rqsell:{o['id']}"] = {"u": o["seller"], "p": o["price"], "txt": f"Suchauftrag: {o['cnt']}× {o.get('label', 'Item')} an {o.get('name', 'jemanden')} geliefert", "t": now}
+
     # Käufe und Ausrüstung von der Mod (alle Server, nach Zeit sortiert)
     bal = {}
     for e in earned.values():
@@ -203,7 +217,8 @@ def apply(D, servers, today):
         bid, u, it = str(b.get("id", "")), str(b.get("u", "")), ITEM.get(ALIAS.get(b.get("item"), b.get("item")))
         if not bid or bid in spent or not it:
             continue
-        ok = it["id"] not in owned.get(u, set()) and bal.get(u, 0) >= it["preis"]
+        sold = sum(it["id"] in o for o in owned.values())
+        ok = it["id"] not in owned.get(u, set()) and bal.get(u, 0) >= it["preis"] and sold < MAX.get(it["id"], 10 ** 9)
         spent[bid] = {"u": u, "item": it["id"], "preis": it["preis"], "ok": ok, "t": now}
         if ok:
             bal[u] = bal.get(u, 0) - it["preis"]
@@ -279,7 +294,8 @@ def apply(D, servers, today):
             for p in st.get("players", []):
                 p["shop"] = shop.get(p["uuid"], {"bal": 0, "owned": []})
             # bis wann alles verbucht ist – die Mod zieht alles Neuere selbst vom Kontostand ab
-            st["shopSeen"] = max([b.get("t", 0) for b in buys + gifts + bets] + [o.get("tb", 0) for m in md for o in m.get("market") or [] if o.get("st") == "sold"] + [0])
+            st["shopSeen"] = max([b.get("t", 0) for b in buys + gifts + bets] + [o.get("tb", 0) for m in md for o in m.get("market") or [] if o.get("st") == "sold"]
+                                 + [o.get("t", 0) for m in md for o in m.get("requests") or []] + [0])
             sp.write_text(json.dumps(st, ensure_ascii=False, separators=(",", ":")))
     pot = {}
     for bid, s in spent.items():
@@ -287,5 +303,12 @@ def apply(D, servers, today):
             g = pot.setdefault(f"{s['srv']}:{s['week']}", {})
             g[s["on"]] = g.get(s["on"], 0) + s["preis"]
     som_count = sum(1 for voter, t in (som_votes.get(month) or {}).items() if t != voter)  # nur die Anzahl – Ergebnis erst nach Monatsende
-    (D / "data" / "shop.json").write_text(json.dumps({"items": list(ITEM.values()), "earn": V, "betMax": WETTE_MAX, "betBonus": WETTE_BONUS, "giftMax": GESCHENK_MAX,
+    items = []
+    for x in ITEM.values():
+        x = dict(x)
+        if x["id"] in MAX:  # limitiert: Bestand und wer ihn hat
+            own = [u for u, o in owned.items() if x["id"] in o]
+            x.update(max=MAX[x["id"]], left=max(0, MAX[x["id"]] - len(own)), owners=own)
+        items.append(x)
+    (D / "data" / "shop.json").write_text(json.dumps({"items": items, "earn": V, "betMax": WETTE_MAX, "betBonus": WETTE_BONUS, "giftMax": GESCHENK_MAX,
                                                       "pot": pot, "som": {mo: w for mo, w in som_win.items() if mo < month}, "somCount": som_count, "month": month}, ensure_ascii=False, separators=(",", ":")))

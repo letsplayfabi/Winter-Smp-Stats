@@ -115,3 +115,13 @@ Sprache: Antworte immer auf Deutsch. Der Besitzer ist kein Profi-Entwickler – 
 - Karten-Zeitreise: `worldmap.snapshot()` speichert pro Lauf `docs/map/<server>/history/<JJJJ-MM>.webp` (verkleinertes Gesamtbild, aktueller Monat wird überschrieben) und `history` in index.json. Seite: `mapTime()` mit Schieberegler.
 - ACHTUNG Namen: die Box „Kurios verglichen“ heißt `#kv` (`#cmp` ist der Spielervergleich-Dialog).
 - Karte: Besucher können Orte ausblenden (Knopf „Orte ausblenden“ + Chips pro Art), gespeichert in `PREF.mapHide` / `PREF.mapHideTypes`. Ein ausgewählter Ort (MAPF/Tabelle/Suche) bleibt immer sichtbar.
+
+## Einmalige Artikel, Suchaufträge, Rennen, Tageszeit, Rekordtafel, Grundstücke, Admin-Übersicht
+- `shop.MAX` = limitierte Artikel (z. B. `t_gaffelgamer: 1`). shop.json-Items bekommen `max`, `left`, `owners`; die Mod prüft `left` minus eigene noch nicht verbuchte Käufe.
+- Suchaufträge (Mod): `/suche <Anzahl> <Preis>` mit Beispiel-Item in der Hand (`Compat.handTemplate`), `/liefern <Nr>` (`countLike`/`takeLike`), `/suche abholen` (`giveLike`), `/suche zurück <Nr>`. Gespeichert in `livestats-market.json` → moddata `requests`. shop.py: `rq:` (reserviert), `rqback:` (zurück), `rqsell:` (an Lieferanten).
+- Rennen: `raceOpen()` aus snapshots.json. `fetch_stats.thin_snaps`: letzte 35 Tage täglich, davor 1 Stand pro Woche (max. 156 Wochen).
+- Tageszeit-Typ: `dayType()` aus activity.json `players[uuid]` (7×24 Minuten). Im Profil (`timeOf`) und im Jahresrückblick.
+- Rekordtafel: `fetch_stats.weekrecords` → `docs/data/<server>/weekrecords.json`, Box `#wrec`, Admin-Schalter `showRecordBoard`.
+- Grundstücke: `overrides.plots` [{id,name,server,dim,x1,z1,x2,z2,owner,color,desc}], Admin-Felder `pl*`. Bau-Status `status` (geplant|bau|fertig) bei Orten, im Spiel `/ort status <…> <Name>`.
+- Admin-Übersicht: Reiter `u` (`ovwLoad()`), Wichteln-Reiter heißt jetzt `wi` (vorher doppelt `x` mit Erfolge).
+- „Diese Woche“ (weekView): seit Montag (Wiener Zeit), Basis = letzter Snapshot vor Montag. Spieler mit 0 Minuten in dieser Woche werden NICHT gewertet (sonst gewinnen sie z. B. „Tode“).
