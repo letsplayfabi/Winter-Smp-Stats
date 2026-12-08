@@ -433,7 +433,17 @@
       "id": "2026-11-28-mx0pw0hd"
     }
   ],
-  "polls": [],
+  "polls": [
+    {
+      "id": "v1796748135534",
+      "q": "Sollen wir Clumps instalieren? (kleine Xp punkte zu einem machen)",
+      "opts": [
+        "JA",
+        "NEIN"
+      ],
+      "end": "2026-12-11"
+    }
+  ],
   "placesHidden": [],
   "worldmap": {
     "request": "2026-11-28T23:44",
@@ -442,5 +452,9 @@
   },
   "showShop": true,
   "showPaper": true,
-  "showSom": true
+  "showSom": true,
+  "galleryAuto": false,
+  "placesEdit": {},
+  "placesDeleted": [],
+  "showCompare": true
 }
