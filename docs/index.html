@@ -33,9 +33,14 @@ dialog#rcd{max-width:760px;width:94vw}.rch{display:flex;gap:8px;flex-wrap:wrap;a
 .rcr .rcv{font-variant-numeric:tabular-nums;font-size:13px;color:var(--mu);white-space:nowrap}
 .rcd2{font-size:clamp(28px,6vw,46px);font-weight:900;text-align:right;opacity:.35;margin-top:-6px}
 @media (prefers-reduced-motion:reduce){.rcr,.rcr .rcb{transition:none}}
+/* Einklappen: Kopfzeile anklicken, der Rest wird ausgeblendet (gemerkt im Browser) */
+.fdh{cursor:pointer;user-select:none}.fdh:not(.chh):not(.hd){display:flex;align-items:baseline;gap:10px}
+.fdb{margin-left:auto;flex:none;background:none;border:1px solid var(--ln);color:var(--mu);border-radius:99px;width:28px;height:28px;padding:0;font-size:13px;line-height:1;cursor:pointer;align-self:center;transition:transform .2s}
+.fdb:hover{color:var(--fg);border-color:var(--ac)}.fold .fdb{transform:rotate(-90deg)}
+.fold>*:not(:first-child){display:none!important}.fold>.fdh{margin-bottom:0!important}
+.fdall{display:flex;justify-content:flex-end;gap:8px;margin:10px 0 -6px}.fdall button{background:none;border:0;color:var(--mu);font:inherit;font-size:12px;cursor:pointer;text-decoration:underline}
 /* Rekordtafel */
-.chal.wrc{border-left-color:#ffb020}.wrc summary{cursor:pointer;list-style:none;display:flex;gap:10px;align-items:baseline;flex-wrap:wrap}.wrc summary::-webkit-details-marker{display:none}.wrc .chk{color:#ffb020}
-.wrc summary::after{content:"▾";margin-left:auto;color:var(--mu)}.wrc details[open] summary::after{content:"▴"}
+.chal.wrc{border-left-color:#ffb020}.wrc .chk{color:#ffb020}
 .wrg{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:10px;margin-top:12px}.wrt{background:var(--bg);border:1px solid var(--ln);border-radius:12px;padding:10px 12px}
 .wrt small{display:block;color:var(--mu);font-size:12px}.wrt b{display:block;font-size:22px;margin:2px 0 4px}.wrw{display:flex;align-items:center;gap:4px;font-size:13px;cursor:pointer}.wrs{font-size:11px;color:var(--mu);margin-top:4px}
 /* Suche */
@@ -1451,10 +1456,23 @@ async function wrecBox(data){const b=$("wrec");b.replaceChildren();if(OV.showRec
   let R={};try{R=await fetch(`data/${CUR}/weekrecords.json`,{cache:"no-cache"}).then(r=>r.ok?r.json():{})}catch{}
   const rows=WREC.filter(([k])=>R[k]&&R[k].player);if(!rows.length){b.hidden=true;return}b.hidden=false;
   const D=new Map(data.map(p=>[p.uuid,p])),kw=w=>{const m=/W(\d+)/.exec(w||"");return m?"KW "+(+m[1]):""};
-  const det=document.createElement("details");b.append(det);const sm=document.createElement("summary");det.append(sm);el("span","🏅 Rekordtafel",sm,"chk");el("span"," Die besten Wochen aller Zeiten – wer knackt sie?",sm,"ex");
-  const g=el("div","",det,"wrg");rows.forEach(([k,ic,l,f])=>{const r=R[k],p=D.get(r.player.u),c=el("div","",g,"wrt");el("small",`${ic} ${l}`,c);el("b",f(r.player.v),c);
+  const h=el("div","",b,"chh");el("span","Rekordtafel",h,"chk");el("b","🏅 Beste Wochen aller Zeiten",h,"chl");el("small","Wer knackt sie?",h,"ex");
+  const g=el("div","",b,"wrg");rows.forEach(([k,ic,l,f])=>{const r=R[k],p=D.get(r.player.u),c=el("div","",g,"wrt");el("small",`${ic} ${l}`,c);el("b",f(r.player.v),c);
     const who=el("div","",c,"wrw");if(p)who.append(head(p,16));who.append(document.createTextNode(` ${p?p.display_name:r.player.name} · ${kw(r.player.week)}`));if(p)who.onclick=()=>profile(p);
     if(r.server&&r.server.n>1)el("div",`Server-Rekord: ${f(r.server.v)} (${kw(r.server.week)})`,c,"wrs")})}
+// ---------- Einklappen von Boxen und Diagrammen ----------
+// Jede Box: erstes Kind = Kopfzeile. Zustand pro Box in PREF.fold; Rekordtafel ist anfangs eingeklappt.
+const FOLDSEL="#dash,#poll,#som,#wrec,#chal,#strk,#bingo,#fact,#kv,#act,#tot>section,#g>section",FOLD0=new Set(["wrec"]);
+const foldKey=b=>b.id||"c:"+((b.querySelector("h2")||{}).textContent||"").replace(/\s+/g," ").trim().slice(0,60);
+const isFold=k=>(PREF.fold||{})[k]!==undefined?!!PREF.fold[k]:FOLD0.has(k);
+function setFoldPref(k,f){PREF.fold=PREF.fold||{};PREF.fold[k]=f;try{localStorage.setItem("lbp",JSON.stringify(PREF))}catch{}}
+function foldify(){document.querySelectorAll(FOLDSEL).forEach(box=>{const h=box.firstElementChild;if(!h||h.dataset.fold)return;h.dataset.fold=1;h.classList.add("fdh");
+  const k=foldKey(box),bt=document.createElement("button");bt.className="fdb";bt.textContent="▾";bt.type="button";h.append(bt);
+  const set=f=>{box.classList.toggle("fold",f);bt.setAttribute("aria-expanded",String(!f));bt.setAttribute("aria-label",(f?"Ausklappen: ":"Einklappen: ")+(h.textContent||"").replace("▾","").trim().slice(0,40))};set(isFold(k));
+  h.addEventListener("click",e=>{if(e.target.closest("a,input,select,textarea")||(e.target.closest("button")&&e.target!==bt)||e.target.closest(".fp"))return;const f=!box.classList.contains("fold");setFoldPref(k,f);set(f)})});
+  const g=$("g");if(g&&!document.querySelector(".fdall")&&document.querySelector(FOLDSEL)){const a=document.createElement("div");a.className="fdall";$("ctl").after(a);
+    [["Alles einklappen",true],["Alles ausklappen",false]].forEach(([t,f])=>el("button",t,a).onclick=()=>document.querySelectorAll(FOLDSEL).forEach(b=>{if(!b.firstElementChild||!b.firstElementChild.dataset.fold)return;setFoldPref(foldKey(b),f);b.classList.toggle("fold",f)}))}}
+new MutationObserver(()=>{cancelAnimationFrame(window.__fdr);window.__fdr=requestAnimationFrame(foldify)}).observe(document.getElementById("lb"),{childList:true,subtree:true});
 // ---------- Suche ----------
 let SRX=null;
 async function srIndex(){if(SRX)return SRX;const R=[],seen=new Set();
