@@ -90,7 +90,7 @@ ITEM = {a[0]: {"id": a[0], "art": a[1], "name": a[2], "preis": a[3], "wert": a[4
 
 TOUR_GAMES = ["redstone", "snake", "react", "aim", "catch", "flap", "stack", "bow", "fish", "cart", "mem", "note", "g2048", "hilo"]
 REC_GAMES = ["redstone", "snake", "craftle", "whobuilt", "react", "aim", "catch", "flap", "statsguess", "stack", "bow", "fish",
-             "cart", "mem", "note", "g2048", "hilo", "skin", "guess"]
+             "cart", "mem", "note", "g2048", "hilo", "skin", "guess", "pixel", "shield", "creeper", "crit", "cooldown", "door", "switch", "chest", "path", "recipe", "mobseq", "diff", "logic", "tower", "where", "trade"]  # nur hinten anhängen, nie umsortieren
 REC_LOW = {"react", "mem"}
 
 

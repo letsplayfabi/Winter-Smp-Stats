@@ -436,7 +436,8 @@ public class LiveStats implements ModInitializer {
     static final String RA = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
     static final String[] REC_NAMES = {"Redstone-Rätsel", "Lore-Snake", "Craftle", "Wer hat's gebaut?", "Reaktionstest", "Creeper-Jagd", "Diamantenfang",
             "Elytra-Flug", "Stats-Raten", "Block-Stapeln", "Bogenschießen", "Angeln", "Loren-Fahrt", "Memory", "Notenblock-Memory", "2048 mit Items",
-            "Höher oder niedriger", "Skin-Raten", "Schätzspiel"};
+            "Höher oder niedriger", "Skin-Raten", "Schätzspiel", "Pixel-Nachbau",
+            "Schild-Block", "Creeper-Entschärfen", "Kritischer Treffer", "Angriffs-Cooldown", "Tür-Timing", "Loren-Weichen", "Truhen-Memory", "Wegfinder", "Rezept-Blitz", "Mob-Reihenfolge", "Fehlersuche", "Diamanten-Logik", "Türme vergleichen", "Ort-Erkennen", "Dorfbewohner-Handel"};
 
     static synchronized JsonObject modData() {
         try {

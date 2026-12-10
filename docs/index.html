@@ -273,7 +273,7 @@ function chart(parent,title,note,sorted,get,fmt,color,extra,big){
   const card=el("section","",parent,big?"big":""),hd=el("div","",card,"hd");el("h2",title,hd);el("small",note,hd);
   const box=el("div","",card,"box"),max=Math.max(...sorted.map(get),1);
   if((PREF.chart||"bars")!=="bars"&&RENDER[PREF.chart]){RENDER[PREF.chart](box,sorted,get,fmt,color,big);if(extra)el("div",extra,card,"ex");return}
-  sorted.forEach(p=>{const r=el("div","",box,"row"),nm=el("span","",r,"nm"+(p.fx?" fx-"+p.fx:""));if(p.uuid===PREF.me)r.classList.add("me");nm.title=p.display_name;nm.append(...(PREF.heads!==false?[head(p,20)]:[]),tspan((p.uuid===PREF.me?"⭐ ":"")+p.display_name+(big&&BADGE.names&&p.badges&&p.badges.length?" "+p.badges.slice(0,4).map(a=>a.icon||"🏆").join(""):"")));if(big&&BADGE.names&&p.badges&&p.badges.length)nm.title=p.badges.map(a=>a.title).join(", ");if(big)nm.append(dspan(p));nm.onclick=()=>profile(p);
+  sorted.forEach(p=>{const r=el("div","",box,"row"),nm=el("span","",r,"nm"+(p.fx?" fx-"+p.fx:""));if(p.ncol&&!p.fx)nm.style.color=p.ncol;if(p.uuid===PREF.me)r.classList.add("me");nm.title=p.display_name;nm.append(...(PREF.heads!==false?[head(p,20)]:[]),tspan((p.uuid===PREF.me?"⭐ ":"")+p.display_name+(big&&BADGE.names&&p.badges&&p.badges.length?" "+p.badges.slice(0,4).map(a=>a.icon||"🏆").join(""):"")));if(big&&BADGE.names&&p.badges&&p.badges.length)nm.title=p.badges.map(a=>a.title).join(", ");if(big)nm.append(dspan(p));nm.onclick=()=>profile(p);
     const t=el("div","",r,"tr"),b=el("div","",t,"bar");b.style.cssText=`width:${get(p)/max*80}%;background:${color(p)}`;el("span",fmt(get(p)),t,"val")});
   if(extra)el("div",extra,card,"ex");
 }
@@ -284,7 +284,7 @@ function profile(p){const w0=p;p=p._p||p;
   const ph=el("div","",b,"ph");ph.tabIndex=-1;ph.setAttribute("autofocus","");ph.style.background=dd.className?THEMES[p.theme].ph:`linear-gradient(135deg,${c}55,transparent 70%)`;bannerOf(ph,p);
   const bi=document.createElement("img");bi.height=140;bi.alt="";if(p.frame&&FRAMES[p.frame])bi.style.cssText+=`;padding:6px;border-radius:12px;background:${FRAMES[p.frame]};box-shadow:0 0 18px ${FRAMES[p.frame].match(/#[0-9a-f]{6}/i)[0]}88`;const bweb=()=>{bi.onerror=()=>{bi.onerror=()=>bi.remove();bi.src=`https://crafatar.com/renders/body/${p.uuid}?scale=4&overlay`};bi.src=`https://mc-heads.net/body/${p.uuid}/140`};
   if(p.skin){bi.width=70;bi.style.imageRendering="pixelated";bodyURL(p).then(u=>bi.src=u,()=>{bi.removeAttribute("width");bi.style.imageRendering="";bweb()})}else bweb();ph.append(bi);
-  const ti=el("div","",ph,"pt");el("h2",p.display_name,ti,p.fx?"fx-"+p.fx:"");if(p.title)el("span",p.title,ti,"chip").style.background=c;if(p.stitle){const st=el("span",p.stitle,ti,"chip");st.style.cssText="background:#2a2140;color:#f5c542;border:1px solid #f5c542;margin-left:6px"}if(p.quote)el("p","„"+p.quote+"“",ti,"qt");
+  const ti=el("div","",ph,"pt");const pnm=el("h2",p.display_name,ti,p.fx?"fx-"+p.fx:"");if(p.ncol&&!p.fx)pnm.style.color=p.ncol;if(p.title)el("span",p.title,ti,"chip").style.background=c;if(p.stitle){const st=el("span",p.stitle,ti,"chip");st.style.cssText="background:#2a2140;color:#f5c542;border:1px solid #f5c542;margin-left:6px"}if(p.quote)el("p","„"+p.quote+"“",ti,"qt");
   el("p","Platz "+(CTX.order.findIndex(x=>x.uuid===p.uuid)+1)+" · "+n(CTX.tot.get(p.uuid))+" Punkte"+(PREF.period==="week"?" (diese Woche)":"")+(p.delta&&PREF.delta!==false&&PREF.period!=="week"?" · "+(p.delta>0?"▲":"▼")+Math.abs(p.delta)+" seit "+p.dSince:""),ti);
   const pb=el("div","",b,"pb");tourWins(pb,p);somWins(pb,p);bio(pb,p);pointsOf(pb,p);const tl=el("div","",pb,"tiles");
   {const q=(CTX.streaks||{})[p.uuid],sd=sDays(q);if(q&&OV.showStreaks!==false){const t=el("div","",tl,"tile");el("small","🔥 Serie",t);el("b",sd?`${sd} ${sd===1?"Tag":"Tage"}`:"–",t);el("small",`Rekord ${q.best}`+(sd&&q.last!==vYMD(0)?" · heute noch offen":""),t)}}
@@ -465,7 +465,7 @@ function factBox(){const b=$("fact");b.replaceChildren();if(PREF.facts===false||
   if(f.p){const a=el("a","",t,"fp");a.append(head(f.p,24),document.createTextNode(f.p.display_name));a.onclick=()=>profile(f.p);t.append(document.createTextNode(" "+f.t))}else t.textContent="💡 "+f.t;
   el("button","Noch einer",r,"fnb").onclick=()=>{FACT.i++;factBox()}}
 const tspan=t=>{const s=document.createElement("span");s.className="t";s.textContent=t;return s};
-function nameEl(p,big,cls){const s=document.createElement("span");s.className=(cls||"nl")+(p.fx?" fx-"+p.fx:"");const bd=big&&BADGE.names&&p.badges&&p.badges.length;
+function nameEl(p,big,cls){const s=document.createElement("span");s.className=(cls||"nl")+(p.fx?" fx-"+p.fx:"");if(p.ncol&&!p.fx)s.style.color=p.ncol;const bd=big&&BADGE.names&&p.badges&&p.badges.length;
   if(PREF.heads!==false)s.append(head(p,20));s.append(tspan((p.uuid===PREF.me?"⭐ ":"")+p.display_name+(bd?" "+p.badges.slice(0,4).map(a=>a.icon||"🏆").join(""):"")));
   if(bd)s.title=p.badges.map(a=>a.title).join(", ");if(big)s.append(dspan(p));s.onclick=()=>profile(p);return s}
 const RENDER={
@@ -518,7 +518,7 @@ async function server(k){
   try{d=await fetch(`data/${sv0.key}/stats.json`,{cache:"no-cache"}).then(r=>{if(!r.ok)throw 0;return r.json()})}catch{$("i").textContent="stats.json konnte nicht geladen werden.";return}
   const sv=(OV.servers&&OV.servers[sv0.key])||(!OV.servers&&sv0===SERVERS[0]?OV:{}),o=sv.players||{},s=sv.site||{},lab=sv.categories||{},CM=Object.fromEntries([...CATS,...Object.values(EXTRA)].map(c=>[c[0],c])),
     defOn=[...CATS.map(c=>c[0]),...(sv0.extra||[])].filter(x=>!(sv0.hide||[]).includes(x)),cats=[...(sv.enabled||defOn).map(x=>CM[x]).filter(Boolean),...(OV.custom||[]).filter(c=>!c.server||c.server==="all"||c.server===sv0.key).map(c=>["c_"+c.id,c.name,1,p=>+((c.values||{})[p.uuid])||0,v=>n(v)+(c.unit?" "+c.unit:""),0,!c.points])];
-  let data=d.players.map(p=>{const x=o[p.uuid]||o[p.name]||{},sh=OV.showShop!==false?p.shop||{}:{};return{...p,display_name:x.display_name||p.name,title:x.title||"",stitle:sh.title||"",frame:sh.frame||"",fx:sh.fx||"",theme:sh.theme||"",hidden:!!x.hidden,color:x.color||sh.color||"",quote:x.quote||""}}).filter(p=>!p.hidden);
+  let data=d.players.map(p=>{const x=o[p.uuid]||o[p.name]||{},sh=OV.showShop!==false?p.shop||{}:{};return{...p,display_name:x.display_name||p.name,title:x.title||"",stitle:sh.title||"",frame:sh.frame||"",fx:sh.fx||"",theme:sh.theme||"",hidden:!!x.hidden,color:sh.color||x.color||"",ncol:sh.color||"",quote:x.quote||""}}).filter(p=>!p.hidden);
   badges(data,sv0.key);status(d,k);await deltas(sv0.key,data,cats,d);FACT.list=factPool(data);FACT.i=0;factBox();cmpBox(data);await goalsBox(sv0);
   $("wk").textContent="";if(PREF.period==="week"){const w=await weekView(sv0.key,data,d);if(w){data=w.data;cats.splice(0,cats.length,...cats.filter(c=>!String(c[0]).startsWith("c_")));$("wk").textContent=w.label}else $("wk").textContent="Für die Wochenansicht fehlen noch Daten – sie ist ab morgen verfügbar."}$("cmpb").hidden=data.length<2;
   $("t").textContent=s.title||sv0.name+" Leaderboard";document.title=$("t").textContent;
@@ -619,7 +619,7 @@ function progOf(pb,p){const ds=Object.keys(SNAP).sort(),d0=ds.filter(d=>d<=vYMD(
   const L=M.map(([e,l,f])=>{const now=+f(p)||0,r=(now-(+f(o)||0))/days,goal=STEP.find(x=>x>now);if(!goal||r<=0)return null;const dd=(goal-now)/r;return dd<=365?{t:`${e} ${n(goal)} ${l} – ${etaTxt(dd)}`,dd}:null}).filter(Boolean).sort((a,z)=>a.dd-z.dd).slice(0,4);
   if(!L.length)return;el("h3","Prognosen",pb);L.forEach(x=>el("p",x.t,pb,"prg"));el("p","Berechnet aus dem Tempo der letzten 7 Tage.",pb,"hmi")}
 // ---------- Globale Rekorde ----------
-const REC_GAMES=["redstone","snake","craftle","whobuilt","react","aim","catch","flap","statsguess","stack","bow","fish","cart","mem","note","g2048","hilo","skin","guess"];
+const REC_GAMES=["redstone","snake","craftle","whobuilt","react","aim","catch","flap","statsguess","stack","bow","fish","cart","mem","note","g2048","hilo","skin","guess","pixel","shield","creeper","crit","cooldown","door","switch","chest","path","recipe","mobseq","diff","logic","tower","where","trade"];
 const REC_LOW={react:1,mem:1};const RA="ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 const recDay=()=>{const t=vYMD(0);return Math.round((Date.UTC(+t.slice(0,4),+t.slice(5,7)-1,+t.slice(8))-Date.UTC(2026,0,1))/864e5)&4095};
 function recCode(k,score){const g=REC_GAMES.indexOf(k);if(g<0||score==null)return null;const sc=Math.max(0,Math.min(2**30-1,Math.round(score))),day=recDay();
@@ -777,9 +777,9 @@ async function shopView(){["lb","ev","gm","ga","mp","bs","av","zt"].forEach(k=>$
     if(!pots.length)el("p","Diese Woche hat noch niemand gewettet.",t,"ex");pots.forEach(([k,G])=>{const[srv]=k.split(":"),r=el("p","",t);el("b",((SERVERS.find(x=>x.key===srv)||{}).name||srv)+": ",r);r.append(Object.entries(G).sort((a,z)=>z[1]-a[1]).map(([u,v])=>`${(all.get(u)||{display_name:"?"}).display_name} ${v} ⭐`).join(" · "))})
     el("p",`🎁 Punkte verschenken: /schenken Name Punkte (max. ${C.giftMax} ⭐)`,t,"hmi")}
   await marketBox(box,all);
-  for(const[art,l]of [["titel","🏷️ Titel"],["farbe","🎨 Namensfarben"],["banner","🖼️ Exklusive Banner"],["rahmen","🖼️ Profil-Rahmen"],["effekt","✨ Namens-Effekte"],["design","🎭 Profil-Designs"]]){el("h2",l,box).style.marginTop="24px";const g=el("div","",box,"bsg");
+  for(const[art,l]of [["titel","🏷️ Titel"],["farbe","🎨 Namensfarben – färbt deinen Namen und deine Balken"],["banner","🖼️ Exklusive Banner"],["rahmen","🖼️ Profil-Rahmen"],["effekt","✨ Namens-Effekte"],["design","🎭 Profil-Designs"]]){el("h2",l,box).style.marginTop="24px";const g=el("div","",box,"bsg");
     C.items.filter(x=>x.art===art).forEach(x=>{const c=el("div","",g,"bsc"+(own.has(x.id)?" rare":""));
-      if(art==="farbe"){const sw=el("div","",c);sw.style.cssText=`height:34px;border-radius:8px;background:${x.wert}`}else if(art==="banner"){const sw=el("div","",c);sw.style.cssText=`height:34px;border-radius:8px;background:${(BAN[x.wert]||[0,"#333"])[1]}`}
+      if(art==="farbe"){const sw=el("div","",c);sw.style.cssText=`height:34px;border-radius:8px;background:${x.wert}`;const nm=el("b","Steve",c);nm.style.cssText=`color:${x.wert};font-size:18px`}else if(art==="banner"){const sw=el("div","",c);sw.style.cssText=`height:34px;border-radius:8px;background:${(BAN[x.wert]||[0,"#333"])[1]}`}
       else if(art==="rahmen"){const sw=el("div","",c);sw.style.cssText=`height:34px;border-radius:8px;background:${FRAMES[x.wert]}`}else if(art==="effekt"){const sw=el("b","Steve",c,"fx-"+x.wert);sw.style.fontSize="20px"}else if(art==="design"&&THEMES[x.wert]){const sw=el("div","",c);sw.style.cssText=`height:34px;border-radius:8px;background:${THEMES[x.wert].ph};border:1px solid ${THEMES[x.wert].ac}`}
       el("b",x.name,c);
       if(x.max){const gone=x.left<=0,o=(x.owners||[])[0],who=o&&(all.get(o)||{}).display_name;const tg=el("small",gone?(who?`🔒 Einmalig – gehört ${who}`:"🔒 Einmalig – vergeben"):"💎 Einmalig – nur 1× erhältlich!",c);tg.style.cssText="color:#e9a6ff;font-weight:700";if(gone){c.style.opacity=own.has(x.id)?"1":".6";}}
@@ -822,6 +822,298 @@ async function marketBox(box,all){const L=[],Q=[];for(const sv of SERVERS){try{c
   qd.forEach(o=>el("p",`✅ ${(all.get(o.seller)||{display_name:o.sname}).display_name} hat ${o.cnt}× ${o.label} an ${(all.get(o.u)||{display_name:o.name}).display_name} geliefert – ⭐ ${n(o.price)}`,t,"ex"));
   const sold=L.filter(o=>o.st==="sold").sort((a,z)=>z.tb-a.tb).slice(0,6);
   if(sold.length){el("p","Zuletzt verkauft",t,"chk").style.marginTop="12px";sold.forEach(o=>el("p",`${mkIcon(o.iid)} ${o.label}${o.cnt>1?" ×"+o.cnt:""} – ${(all.get(o.u)||{display_name:o.name}).display_name} → ${(all.get(o.buyer)||{display_name:o.bname}).display_name} für ⭐ ${n(o.price)}`,t,"ex"))}}
+// ---------- Pixel-Nachbau: Block-Bild kurz merken, dann aus dem Gedächtnis nachbauen ----------
+// Jede Stufe: Bild wird ein paar Sekunden gezeigt, dann 25 s zum Nachbauen. Punkte = richtige Felder + Zeitbonus.
+// Fehlerfrei → nächste Stufe wird größer/bunter. Mit Fehlern → 1 Herz weniger (3 Herzen).
+function gPixel(root,done){const BL=[["Luft","#141c2b"],["Gras","#5aa646"],["Stein","#8a8a8a"],["Holz","#a0773f"],["Wasser","#3a76d8"],["Sand","#e3d29b"],["Redstone","#c92a2a"],["Gold","#f0c63c"],["Diamant","#4ee2ec"]];
+  let lvl=1,hearts=3,score=0,T=[],pick=1,phase="",grid=[],tgt=[],N=3,end=0,iv=null,paint=false;const clr=()=>{T.forEach(clearTimeout);T=[];clearInterval(iv)};
+  const top=el("div","",root);top.style.cssText="display:flex;justify-content:space-between;align-items:center;max-width:380px;margin:0 auto 8px;font-weight:700";
+  const hd=el("span","",top),sc=el("span","",top),info=el("p","",root,"ex");info.style.cssText="text-align:center;min-height:1.4em;margin:4px 0 8px";
+  const bar=el("div","",root);bar.style.cssText="height:6px;max-width:380px;margin:0 auto 10px;border-radius:3px;background:var(--ln);overflow:hidden";const bf=el("div","",bar);bf.style.cssText="height:100%;width:100%;background:var(--ac)";
+  const gw=el("div","",root);gw.style.cssText="display:grid;gap:3px;max-width:380px;margin:0 auto;touch-action:none;user-select:none";
+  const pal=el("div","",root);pal.style.cssText="display:flex;flex-wrap:wrap;gap:6px;justify-content:center;max-width:380px;margin:12px auto 0";
+  const ok=el("button","✓ Fertig",root,"fnb");ok.style.cssText="display:none;margin:12px auto 0";
+  const hud=()=>{hd.textContent="❤️".repeat(hearts)+"🖤".repeat(3-hearts);sc.textContent=`Stufe ${lvl} · ${score} Punkte`};
+  const timer=(ms,fn)=>{const t0=Date.now();clearInterval(iv);bf.style.width="100%";iv=setInterval(()=>{const f=Math.max(0,1-(Date.now()-t0)/ms);bf.style.width=(f*100)+"%";if(f<=0){clearInterval(iv);fn()}},50);end=t0+ms};
+  const cells=[];const draw=(arr,mark)=>{gw.replaceChildren();cells.length=0;gw.style.gridTemplateColumns=`repeat(${N},1fr)`;
+    arr.forEach((v,i)=>{const c=el("div","",gw);c.style.cssText=`aspect-ratio:1;border-radius:4px;background:${BL[v][1]};box-shadow:inset 0 -3px 0 #0003;position:relative;cursor:${phase==="build"?"pointer":"default"}`;
+      if(mark&&mark[i]){c.textContent="✕";c.style.cssText+=";display:flex;align-items:center;justify-content:center;color:#fff;font-weight:900;font-size:18px;outline:3px solid #f2677a;outline-offset:-3px"}
+      const put=()=>{if(phase!=="build")return;grid[i]=pick;c.style.background=BL[pick][1]};
+      c.onpointerdown=e=>{e.preventDefault();paint=true;put()};c.onpointerenter=()=>{if(paint)put()};cells.push(c)})};
+  gw.onpointerdown=e=>{if(e.target===gw)paint=true};addEventListener("pointerup",()=>paint=false);
+  gw.addEventListener("pointermove",e=>{if(!paint||phase!=="build")return;const t=document.elementFromPoint(e.clientX,e.clientY);const i=cells.indexOf(t);if(i>=0&&grid[i]!==pick){grid[i]=pick;t.style.background=BL[pick][1]}});
+  const palette=k=>{pal.replaceChildren();for(let j=0;j<=k;j++){const b=el("button","",pal);b.title=BL[j][0];b.setAttribute("aria-label",BL[j][0]);
+      b.style.cssText=`width:40px;height:40px;border-radius:8px;cursor:pointer;background:${BL[j][1]};border:3px solid ${j===pick?"#fff":"transparent"};box-shadow:inset 0 -3px 0 #0003`;if(!j)b.textContent="🧽";b.onclick=()=>{pick=j;palette(k)}}};
+  const round=()=>{clr();hud();N=Math.min(7,3+Math.floor((lvl-1)/2));const k=Math.min(8,2+Math.floor(lvl/2)),fill=.45+Math.min(.2,lvl*.02);
+    tgt=Array.from({length:N*N},()=>Math.random()<fill?1+(Math.random()*k|0):0);if(tgt.every(v=>!v))tgt[0]=1;
+    phase="show";const ms=Math.max(1800,4200-lvl*250);info.textContent=`Merk dir das Bild! (${(ms/1000).toFixed(1).replace(".",",")} s)`;draw(tgt);pal.replaceChildren();ok.style.display="none";
+    timer(ms,()=>{phase="build";grid=tgt.map(()=>0);pick=1;draw(grid);palette(k);ok.style.display="block";info.textContent="Jetzt nachbauen! Farbe wählen, dann Felder antippen oder darüberwischen.";timer(25000,check)})};
+  const check=()=>{if(phase!=="build")return;phase="res";clearInterval(iv);ok.style.display="none";const bad=tgt.map((v,i)=>v!==grid[i]),nb=bad.filter(Boolean).length,good=tgt.filter((v,i)=>v&&v===grid[i]).length,tb=Math.max(0,Math.round((end-Date.now())/1000));
+    if(!nb){const pts=good*3+tb+lvl*2;score+=pts;info.textContent=`🎉 Perfekt! +${pts} (${good} Blöcke × 3, ${tb} s Zeitbonus, Stufe ${lvl})`;lvl++}
+    else{score+=good*3;hearts--;info.textContent=`${nb} ${nb===1?"Feld":"Felder"} falsch – ein Herz weg. +${good*3} Punkte. Hier war das Original:`;draw(tgt,bad)}
+    hud();T.push(setTimeout(()=>hearts>0?round():(info.textContent=`Vorbei! ${score} Punkte bis Stufe ${lvl}.`,done(score)),nb?2600:1300))};
+  ok.onclick=check;round();return()=>{clr();phase="x"}}
+// ---------- Neue Skill-Spiele (Dezember 2026) ----------
+const hrt=n=>"❤️".repeat(Math.max(0,n))+"🖤".repeat(Math.max(0,3-n));
+const kKey=(fn)=>{const h=e=>{if(["ArrowLeft","ArrowRight","ArrowUp","ArrowDown"," "].includes(e.key))e.preventDefault();fn(e)};addEventListener("keydown",h);return()=>removeEventListener("keydown",h)};
+
+// 🛡️ Schild-Block: Pfeile von links und rechts – Schild rechtzeitig auf die richtige Seite
+function gShield(root,done){const W=360,H=300,{c,x}=cv(root,W,H);let side=0,arr=[],sc=0,hp=3,t=0,sp=1,fl=0;
+  const un=kKey(e=>{if(e.key==="ArrowLeft"||e.key==="a")side=-1;if(e.key==="ArrowRight"||e.key==="d")side=1});
+  c.onpointerdown=e=>{const r=c.getBoundingClientRect();side=e.clientX<r.left+r.width/2?-1:1};
+  const stop=loop(dt=>{t+=dt;sp-=dt;fl=Math.max(-1,fl-dt*Math.sign(fl||1));
+    if(sp<=0){arr.push({s:Math.random()<.5?-1:1,d:0,v:150+t*5});sp=Math.max(.32,1.25-t*.022)*(.65+Math.random()*.7)}
+    arr.forEach(a=>a.d+=a.v*dt);
+    arr=arr.filter(a=>{if(a.d>=W/2-44){if(a.s===side){sc++;fl=.15}else{hp--;fl=-.3}return false}return true});
+    x.fillStyle=fl<0?"#3a1418":"#0d1424";x.fillRect(0,0,W,H);x.fillStyle="#3d6b34";x.fillRect(0,H-40,W,40);
+    x.font="54px serif";x.textAlign="center";x.fillText("🧍",W/2,H-48);x.font="34px serif";if(side)x.fillText("🛡️",W/2+side*30,H-70);
+    arr.forEach(a=>{const ax=a.s<0?a.d:W-a.d,y=H-82;x.save();x.translate(ax,y);if(a.s>0)x.scale(-1,1);x.fillStyle="#6b4a2a";x.fillRect(-26,-2,26,4);x.fillStyle="#ccc";
+      x.beginPath();x.moveTo(6,0);x.lineTo(-2,-6);x.lineTo(-2,6);x.fill();x.fillStyle="#eee";x.fillRect(-30,-5,6,10);x.restore()});
+    x.textAlign="left";x.font="16px system-ui";x.fillStyle="#fff";x.fillText(`🛡️ ${sc}   ${hrt(hp)}`,10,24);x.font="12px system-ui";x.fillStyle="#8fa0b8";x.fillText("← / → oder links/rechts tippen",10,44);
+    if(hp<=0){stop();done(sc)}});
+  return()=>{stop();un()}}
+
+// 💥 Creeper-Entschärfen: je länger du wartest, desto mehr Punkte – aber wann er hochgeht, weiß niemand
+function gCreeper(root,done){const W=320,H=300,{c,x}=cv(root,W,H);let n=0,st="wait",t=0,T=0,tot=0,last="",stopL=null,to=null;const N=5;
+  const pts=t=>Math.floor(10*(Math.exp(t*.85)-1));
+  const btn=el("button","✋ Entschärfen",root,"fnb");btn.style.cssText="display:block;margin:12px auto 0;font-size:18px;padding:12px 28px";
+  const info=el("p","",root,"ex");info.style.textAlign="center";
+  const next=()=>{n++;if(n>N){btn.disabled=true;info.textContent=`Geschafft! ${tot} Punkte aus ${N} Creepern.`;to=setTimeout(()=>done(tot),900);return}
+    st="wait";t=0;T=1.1+Math.random()*4.6;info.textContent=`Creeper ${n} von ${N} – er zischt gleich los …`;to=setTimeout(()=>{st="fuse";btn.disabled=false;info.textContent="Er zischt! Je länger du wartest, desto mehr Punkte …"},900)};
+  const defuse=()=>{if(st!=="fuse")return;st="ok";const p=pts(t);tot+=p;last=`+${p}`;btn.disabled=true;info.textContent=`Entschärft nach ${t.toFixed(2).replace(".",",")} s: +${p} Punkte`;to=setTimeout(next,1300)};
+  btn.onclick=defuse;btn.disabled=true;const un=kKey(e=>{if(e.key===" "||e.key==="Enter")defuse()});
+  stopL=loop(dt=>{if(st==="fuse"){t+=dt;if(t>=T){st="boom";btn.disabled=true;last="💥 0";info.textContent=`BOOM! Nach ${T.toFixed(2).replace(".",",")} s ist er explodiert – keine Punkte für diesen.`;to=setTimeout(next,1600)}}
+    x.fillStyle=st==="boom"?"#5a2a10":"#0d1424";x.fillRect(0,0,W,H);
+    const sw=st==="fuse"?1+Math.min(.25,t*.05)*(.5+.5*Math.sin(t*(6+t*5))):1,flash=st==="fuse"&&Math.sin(t*(6+t*5))>.2;
+    if(st!=="boom"){x.save();x.translate(W/2,150);x.scale(sw,sw);x.fillStyle=flash?"#e8ffe8":"#5aa646";x.fillRect(-60,-70,120,140);x.fillStyle="#1d2b14";
+      [[-40,-40,28,28],[12,-40,28,28],[-12,-12,24,30],[-28,6,16,34],[12,6,16,34]].forEach(([a,b,w,h])=>x.fillRect(a,b,w,h));x.restore()}
+    else{x.font="120px serif";x.textAlign="center";x.fillText("💥",W/2,190)}
+    x.textAlign="center";x.fillStyle="#fff";x.font="bold 30px system-ui";if(st==="fuse")x.fillText(`${pts(t)} Punkte`,W/2,285);else if(last)x.fillText(last,W/2,285);
+    x.textAlign="left";x.font="15px system-ui";x.fillText(`Gesamt: ${tot}`,10,22);x.textAlign="right";x.fillText(`${Math.min(n,N)} / ${N}`,W-10,22)});
+  next();return()=>{stopL();clearTimeout(to);un()}}
+
+// ⚔️ Kritischer Treffer: im höchsten Moment zuschlagen – der Treffer-Bereich wird kleiner, das Tempo höher
+function gCrit(root,done){const W=300,H=380,{c,x}=cv(root,W,H);let y=0,dir=1,sp=260,zone=70,sc=0,hp=3,msg="Tippen oder Leertaste, wenn der Pfeil im grünen Feld ist",fl=0,cool=0;
+  const hit=()=>{if(cool>0)return;cool=.18;const top=40,inZone=y<=top+zone;if(inZone){const perfect=y<=top+zone*.3;sc+=perfect?3:1;msg=perfect?"⭐ Kritisch! +3":"Treffer! +1";fl=.2;sp+=18;zone=Math.max(16,zone-3.5)}else{hp--;msg="Daneben!";fl=-.3}};
+  c.onpointerdown=hit;const un=kKey(e=>{if(e.key===" ")hit()});
+  const stop=loop(dt=>{cool-=dt;fl=fl>0?Math.max(0,fl-dt):Math.min(0,fl+dt);y+=dir*sp*dt;if(y<40){y=40;dir=1}if(y>H-40){y=H-40;dir=-1}
+    x.fillStyle=fl<0?"#3a1418":"#0d1424";x.fillRect(0,0,W,H);const bx=W/2-30;x.fillStyle="#1b2433";x.fillRect(bx,40,60,H-80);x.fillStyle="#2f8a4a";x.fillRect(bx,40,60,zone);x.fillStyle="#52e585";x.fillRect(bx,40,60,zone*.3);
+    x.fillStyle="#fff";x.beginPath();x.moveTo(bx-8,y);x.lineTo(bx-26,y-10);x.lineTo(bx-26,y+10);x.fill();x.fillRect(bx,y-2,60,4);
+    x.font="40px serif";x.textAlign="center";x.fillText(fl>0?"✨":"⚔️",W/2+90,H/2);x.font="14px system-ui";x.fillText(msg,W/2,H-12);
+    x.textAlign="left";x.font="16px system-ui";x.fillText(`⚔️ ${sc}   ${hrt(hp)}`,10,24);if(hp<=0){stop();done(sc)}});
+  return()=>{stop();un()}}
+
+// 🗡️ Angriffs-Cooldown: nur mit vollem Schwert-Balken töten – wer zu früh schlägt, verliert Zeit
+function gCooldown(root,done){const W=360,H=300,{c,x,pos}=cv(root,W,H);let en=[],cd=1,sc=0,hp=3,t=0,sp=1.2,msg="Tippe auf Zombies, wenn der Balken voll ist",fl=0;
+  c.onpointerdown=e=>{const[px,py]=pos(e);const z=en.find(z=>Math.hypot(z.x-px,z.y-py)<30);if(!z)return;
+    if(cd>=1){z.hp--;if(z.hp<=0){en=en.filter(q=>q!==z);sc++;msg="Erledigt! +1";fl=.15}else{z.x+=30;msg="Treffer!"}}else{z.x+=12;msg="Zu früh – schwacher Schlag!";fl=-.2}cd=0};
+  const stop=loop(dt=>{t+=dt;cd=Math.min(1,cd+dt/.65);sp-=dt;fl=fl>0?Math.max(0,fl-dt):Math.min(0,fl+dt);
+    if(sp<=0){const big=t>25&&Math.random()<.25;en.push({x:W+20,y:110+Math.random()*130,v:(28+t*1.2)*(big?.7:1)*(.8+Math.random()*.4),hp:big?2:1,big});sp=Math.max(.55,1.8-t*.03)}
+    en.forEach(z=>z.x-=z.v*dt);en=en.filter(z=>{if(z.x<50){hp--;fl=-.3;msg="Ein Zombie hat dich erwischt!";return false}return true});
+    x.fillStyle=fl<0?"#3a1418":"#0d1424";x.fillRect(0,0,W,H);x.fillStyle="#2e4a2a";x.fillRect(0,90,W,H-130);
+    x.font="44px serif";x.textAlign="center";x.fillText("🧍",30,190);en.forEach(z=>{x.font=(z.big?48:36)+"px serif";x.fillText("🧟",z.x,z.y+12);if(z.big){x.font="11px system-ui";x.fillStyle="#fff";x.fillText("♥".repeat(z.hp),z.x,z.y-26)}});
+    x.fillStyle="#1b2433";x.fillRect(60,H-30,240,14);x.fillStyle=cd>=1?"#52e585":"#e9bc57";x.fillRect(60,H-30,240*cd,14);x.fillStyle="#fff";x.font="13px system-ui";x.fillText(cd>=1?"⚔️ bereit!":"⚔️ lädt …",W/2,H-36);
+    x.font="13px system-ui";x.fillText(msg,W/2,80);x.textAlign="left";x.font="16px system-ui";x.fillText(`🧟 ${sc}   ${hrt(hp)}`,10,24);if(hp<=0){stop();done(sc)}});
+  return stop}
+
+// 🚪 Tür-Timing: Tür auf für Dorfbewohner, zu für Zombies
+function gDoor(root,done){const W=360,H=220,{c,x}=cv(root,W,H);let open=false,q=[],sc=0,hp=3,t=0,sp=.8,msg="Tippen oder Leertaste: Tür auf / zu",fl=0;const DX=250;
+  const tog=()=>{open=!open};c.onpointerdown=tog;const un=kKey(e=>{if(e.key===" ")tog()});
+  const stop=loop(dt=>{t+=dt;sp-=dt;fl=fl>0?Math.max(0,fl-dt):Math.min(0,fl+dt);
+    if(sp<=0){const last=q[q.length-1];if(!last||last.x>40){q.push({x:-20,z:Math.random()<.42,v:55+t*1.6,w:0})}sp=Math.max(.55,1.5-t*.02)*(.6+Math.random()*.8)}
+    q.forEach((a,i)=>{const ahead=q[i-1],lim=ahead&&!ahead.gone?ahead.x-34:999;let nx=a.x+a.v*dt;if(!open&&nx>DX-26&&a.x<=DX-26){nx=DX-26}nx=Math.min(nx,lim);a.x=nx;
+      if(a.x>=DX-26&&!open&&!a.gone){a.w+=dt;if(a.z&&a.w>.25){a.gone="back"}if(!a.z&&a.w>2.2){a.gone="lost";hp--;fl=-.3;msg="Der Dorfbewohner hat aufgegeben!"}}
+      if(a.x>DX-26&&open&&!a.gone)a.x=Math.max(a.x,DX-25)});
+    q=q.filter(a=>{if(a.gone==="back"){sc+=0;return false}if(a.gone==="lost")return false;if(a.x>DX+20){if(a.z){hp--;fl=-.3;msg="Ein Zombie ist reingekommen!"}else{sc++;fl=.15;msg="Gerettet! +1"}return false}return true});
+    x.fillStyle=fl<0?"#3a1418":"#0d1424";x.fillRect(0,0,W,H);x.fillStyle="#3d6b34";x.fillRect(0,170,W,50);x.fillStyle="#7a5230";x.fillRect(DX+10,40,W-DX-10,130);x.fillStyle="#a36b3a";x.fillRect(DX+10,30,W-DX-10,14);
+    x.fillStyle=open?"#2a1a0e":"#8a5a2b";x.fillRect(DX,90,22,80);if(!open){x.fillStyle="#c9a14a";x.fillRect(DX+15,128,4,6)}
+    x.font="30px serif";x.textAlign="center";q.forEach(a=>x.fillText(a.z?"🧟":"🧑‍🌾",a.x,165));
+    x.font="13px system-ui";x.fillStyle="#fff";x.fillText(open?"🚪 offen":"🚪 zu",DX+11,82);x.fillText(msg,W/2-40,210);
+    x.textAlign="left";x.font="16px system-ui";x.fillText(`🧑‍🌾 ${sc}   ${hrt(hp)}`,10,24);if(hp<=0){stop();done(sc)}});
+  return()=>{stop();un()}}
+// 🛤️ Loren-Weichen: Weichen umstellen, damit jede Lore an der Station mit ihrer Farbe ankommt
+function gSwitch(root,done){const W=360,H=320,{c,x,pos}=cv(root,W,H);const COL=["#e74c3c","#3498db","#f1c40f","#2ecc71"];
+  const S=[{x:110,y:160,up:true},{x:220,y:90,up:true},{x:220,y:230,up:true}],ST=[[340,55],[340,125],[340,195],[340,265]];
+  let carts=[],sc=0,hp=3,t=0,sp=1,msg="Tippe auf eine Weiche zum Umstellen (oder 1 / 2 / 3)",fl=0;
+  const flip=i=>{S[i].up=!S[i].up};c.onpointerdown=e=>{const[px,py]=pos(e);let b=-1,bd=60;S.forEach((s,i)=>{const d=Math.hypot(s.x-px,s.y-py);if(d<bd){bd=d;b=i}});if(b>=0)flip(b)};
+  const un=kKey(e=>{if(["1","2","3"].includes(e.key))flip(+e.key-1)});
+  const stop=loop(dt=>{t+=dt;sp-=dt;fl=fl>0?Math.max(0,fl-dt):Math.min(0,fl+dt);
+    if(sp<=0){carts.push({k:Math.random()*4|0,pts:[[-14,160],[110,160]],i:0,f:0,v:60+t*1.3});sp=Math.max(1.1,3-t*.03)}
+    carts.forEach(cr=>{let d=cr.v*dt;while(d>0&&cr.i<cr.pts.length-1){const[a,b]=[cr.pts[cr.i],cr.pts[cr.i+1]],L=Math.hypot(b[0]-a[0],b[1]-a[1]),rem=L*(1-cr.f);
+        if(d<rem){cr.f+=d/L;d=0}else{d-=rem;cr.i++;cr.f=0;const e=cr.pts[cr.i];
+          if(e[0]===110&&cr.pts.length===2){cr.pts.push(S[0].up?[220,90]:[220,230])}
+          else if(e[0]===220&&cr.pts.length===3){const s=e[1]===90?S[1]:S[2],k=(e[1]===90?0:2)+(s.up?0:1);cr.pts.push(ST[k]);cr.dest=k}
+          else if(e[0]===340){cr.done=true}}}});
+    carts=carts.filter(cr=>{if(cr.done){if(cr.dest===cr.k){sc++;fl=.15;msg="Richtig! +1"}else{hp--;fl=-.3;msg="Falsche Station!"}return false}return true});
+    x.fillStyle=fl<0?"#3a1418":"#0d1424";x.fillRect(0,0,W,H);x.strokeStyle="#6b5a4a";x.lineWidth=6;x.lineCap="round";
+    const ln=(a,b,on)=>{x.strokeStyle=on?"#c9b18a":"#4a3f35";x.beginPath();x.moveTo(...a);x.lineTo(...b);x.stroke()};
+    ln([0,160],[110,160],1);ln([110,160],[220,90],S[0].up);ln([110,160],[220,230],!S[0].up);
+    ln([220,90],ST[0],S[1].up);ln([220,90],ST[1],!S[1].up);ln([220,230],ST[2],S[2].up);ln([220,230],ST[3],!S[2].up);
+    ST.forEach(([sx,sy],k)=>{x.fillStyle=COL[k];x.fillRect(sx-8,sy-14,18,28)});
+    S.forEach((s,i)=>{x.fillStyle="#26324a";x.beginPath();x.arc(s.x,s.y,15,0,7);x.fill();x.fillStyle="#fff";x.font="bold 14px system-ui";x.textAlign="center";x.fillText((i+1)+(s.up?"↗":"↘"),s.x,s.y+5)});
+    carts.forEach(cr=>{const[a,b]=[cr.pts[cr.i],cr.pts[Math.min(cr.i+1,cr.pts.length-1)]],px=a[0]+(b[0]-a[0])*cr.f,py=a[1]+(b[1]-a[1])*cr.f;x.fillStyle="#555";x.fillRect(px-11,py-9,22,14);x.fillStyle=COL[cr.k];x.fillRect(px-8,py-7,16,8)});
+    x.textAlign="left";x.font="16px system-ui";x.fillStyle="#fff";x.fillText(`🛤️ ${sc}   ${hrt(hp)}`,10,24);x.font="12px system-ui";x.fillStyle="#8fa0b8";x.fillText(msg,10,H-10);
+    if(hp<=0){stop();done(sc)}});
+  return()=>{stop();un()}}
+
+// 📦 Truhen-Memory: Truheninhalt kurz merken, dann sagen, wo was lag
+const CHI=[["💎","Diamant"],["🍎","Apfel"],["🪓","Axt"],["⛏️","Spitzhacke"],["🏹","Bogen"],["🧪","Trank"],["📕","Buch"],["🥕","Karotte"],["🦴","Knochen"],["🧨","TNT"],["🪣","Eimer"],["🍞","Brot"],["🥚","Ei"],["🪶","Feder"],["🧱","Ziegel"],["🛡️","Schild"],["🗝️","Schlüssel"],["🍪","Keks"],["🎣","Angel"],["🕯️","Kerze"]];
+function gChest(root,done){let r=0,hp=3,sc=0,T=[],items=[],qs=[],ph="";const top=el("div","",root);top.style.cssText="display:flex;justify-content:space-between;max-width:420px;margin:0 auto 6px;font-weight:700";
+  const hd=el("span","",top),sd=el("span","",top),info=el("p","",root,"ex");info.style.cssText="text-align:center;min-height:2.6em;margin:4px 0 8px";
+  const g=el("div","",root);g.style.cssText="display:grid;grid-template-columns:repeat(9,1fr);gap:3px;max-width:420px;margin:0 auto;padding:8px;background:#c6c6c6;border-radius:6px";
+  const cells=[...Array(27)].map((_,i)=>{const b=el("button","",g);b.style.cssText="aspect-ratio:1;border:0;border-radius:2px;background:#8b8b8b;box-shadow:inset 2px 2px #373737,inset -2px -2px #fff;font-size:clamp(14px,4vw,22px);padding:0;cursor:pointer;color:#000";b.onclick=()=>pickC(i);return b});
+  const hud=()=>{hd.textContent=hrt(hp);sd.textContent=`Runde ${r} · ${sc} Punkte`};
+  const round=()=>{r++;hud();const n=Math.min(16,4+r*2),pool=[...CHI].sort(()=>Math.random()-.5).slice(0,n),slots=[...Array(27).keys()].sort(()=>Math.random()-.5).slice(0,n);
+    items=pool.map((it,k)=>({it,s:slots[k]}));cells.forEach(b=>{b.textContent="";b.style.outline=""});items.forEach(o=>cells[o.s].textContent=o.it[0]);
+    const ms=Math.max(2500,7000-r*700);ph="show";info.textContent=`Merk dir die Truhe! (${Math.round(ms/100)/10} s)`.replace(".",",");
+    qs=[...items].sort(()=>Math.random()-.5).slice(0,3);T.push(setTimeout(()=>{cells.forEach(b=>b.textContent="");ph="ask";ask()},ms))};
+  const ask=()=>{if(!qs.length){T.push(setTimeout(round,900));return}info.textContent=`Wo lag: ${qs[0].it[0]} ${qs[0].it[1]}?`};
+  const pickC=i=>{if(ph!=="ask")return;const q=qs[0];ph="wait";if(i===q.s){sc++;cells[i].textContent=q.it[0];cells[i].style.outline="3px solid #2ecc71";info.textContent="Richtig! +1"}
+    else{hp--;cells[i].style.outline="3px solid #e74c3c";cells[q.s].textContent=q.it[0];cells[q.s].style.outline="3px solid #2ecc71";info.textContent=`Falsch – es lag hier.`}
+    hud();qs.shift();T.push(setTimeout(()=>{if(hp<=0){info.textContent=`Vorbei! ${sc} Punkte.`;done(sc);return}cells.forEach(b=>{b.style.outline="";b.textContent=""});ph="ask";ask()},900))};
+  round();return()=>T.forEach(clearTimeout)}
+
+// 🔦 Wegfinder: Höhlenweg kurz sehen, dann im Dunkeln nachgehen
+function gPath(root,done){let lvl=1,hp=3,sc=0,T=[],path=[],N=5,step=0,ph="";const top=el("div","",root);top.style.cssText="display:flex;justify-content:space-between;max-width:360px;margin:0 auto 6px;font-weight:700";
+  const hd=el("span","",top),sd=el("span","",top),info=el("p","",root,"ex");info.style.cssText="text-align:center;min-height:1.4em;margin:4px 0 8px";const g=el("div","",root);g.style.cssText="display:grid;gap:3px;max-width:360px;margin:0 auto";let cells=[];
+  const hud=()=>{hd.textContent=hrt(hp);sd.textContent=`Stufe ${lvl} · ${sc} Punkte`};
+  const mk=()=>{N=Math.min(8,5+Math.floor((lvl-1)/2));const len=Math.min(N*N-4,4+lvl*2);for(let tries=0;tries<200;tries++){let p=[[Math.random()*N|0,0]],ok=true;const seen=new Set([p[0]+""]);
+      while(p.length<len){const[r,c]=p[p.length-1],nb=[[r+1,c],[r-1,c],[r,c+1],[r,c-1]].filter(([a,b])=>a>=0&&b>=0&&a<N&&b<N&&!seen.has(a+","+b));if(!nb.length){ok=false;break}const n=nb[Math.random()*nb.length|0];seen.add(n+"");p.push(n)}
+      if(ok)return p}return mk()};
+  const paint=(i,col,txt)=>{cells[i].style.background=col;cells[i].textContent=txt||""};
+  const round=()=>{hud();path=mk();step=0;g.replaceChildren();g.style.gridTemplateColumns=`repeat(${N},1fr)`;cells=[...Array(N*N)].map((_,i)=>{const b=el("button","",g);b.style.cssText="aspect-ratio:1;border:0;border-radius:4px;background:#2a2f3a;font-size:16px;cursor:pointer;color:#fff;padding:0";b.onclick=()=>tap(i);return b});
+    ph="show";info.textContent="Merk dir den Weg …";const sp=Math.max(140,420-lvl*28);path.forEach(([r,c],k)=>T.push(setTimeout(()=>paint(r*N+c,k?"#e9bc57":"#52e585",k?"":"▶"),k*sp)));
+    T.push(setTimeout(()=>{cells.forEach((_,i)=>paint(i,"#1a1d24"));const[r,c]=path[0];paint(r*N+c,"#52e585","▶");step=1;ph="go";info.textContent="Jetzt im Dunkeln nachgehen – tippe die Felder der Reihe nach."},path.length*sp+700))};
+  const tap=i=>{if(ph!=="go")return;const[r,c]=path[step];if(i===r*N+c){paint(i,"#e9bc57");step++;if(step===path.length){ph="";sc+=path.length;lvl++;info.textContent=`🎉 Geschafft! +${path.length}`;hud();T.push(setTimeout(round,900))}}
+    else{ph="";hp--;paint(i,"#c0392b","✕");path.forEach(([a,b],k)=>{if(k>=step)paint(a*N+b,"#7a6a3a")});hud();info.textContent="Falsch abgebogen! So wäre es gegangen.";T.push(setTimeout(()=>hp>0?round():(info.textContent=`Vorbei! ${sc} Punkte.`,done(sc)),1600))}};
+  round();return()=>T.forEach(clearTimeout)}
+
+// 🛠️ Rezept-Blitz: Rezept kurz sehen, dann aus dem Gedächtnis legen
+function gRecipe(root,done){let r=0,hp=3,sc=0,T=[],grid=[],tgt=[],pick="",ph="",end=0,iv=null;const top=el("div","",root);top.style.cssText="display:flex;justify-content:space-between;max-width:330px;margin:0 auto 6px;font-weight:700";
+  const hd=el("span","",top),sd=el("span","",top),info=el("p","",root,"ex");info.style.cssText="text-align:center;min-height:1.4em;margin:4px 0 8px";
+  const g=el("div","",root);g.style.cssText="display:grid;grid-template-columns:repeat(3,72px);gap:4px;justify-content:center;padding:8px;background:#c6c6c6;border-radius:6px;width:max-content;margin:0 auto";
+  const pal=el("div","",root);pal.style.cssText="display:flex;flex-wrap:wrap;gap:6px;justify-content:center;max-width:360px;margin:12px auto 0";
+  const ok=el("button","✓ Fertig",root,"fnb");ok.style.cssText="display:none;margin:10px auto 0";
+  const cells=[...Array(9)].map((_,i)=>{const b=el("button","",g);b.style.cssText="width:72px;height:72px;border:0;border-radius:2px;background:#8b8b8b;box-shadow:inset 2px 2px #373737,inset -2px -2px #fff;font-size:11px;font-weight:700;cursor:pointer;padding:2px;color:#000";b.onclick=()=>{if(ph!=="go")return;grid[i]=grid[i]===pick?"":pick;show(grid)};return b});
+  const show=a=>cells.forEach((b,i)=>{const k=a[i];b.style.background=k?CI[k][1]:"#8b8b8b";b.textContent=k?CI[k][0]:"";b.style.color=k&&["K","O","B","N","R"].includes(k)?"#fff":"#000"});
+  const hud=()=>{hd.textContent=hrt(hp);sd.textContent=`Rezept ${r} · ${sc} Punkte`};
+  const round=()=>{r++;hud();const[nm,rows]=CR[Math.random()*CR.length|0];tgt=Array(9).fill("");rows.forEach((row,y)=>[...row].forEach((ch,xx)=>{if(ch!==".")tgt[y*3+xx]=ch}));
+    ph="show";ok.style.display="none";pal.replaceChildren();show(tgt);const ms=Math.max(1500,3500-r*180);info.textContent=`${nm} – merk dir das Rezept!`;
+    T.push(setTimeout(()=>{grid=Array(9).fill("");show(grid);ph="go";const used=[...new Set(tgt.filter(Boolean))],extra=Object.keys(CI).filter(k=>!used.includes(k)).sort(()=>Math.random()-.5).slice(0,2),P=[...used,...extra].sort(()=>Math.random()-.5);pick=P[0];
+      const dp=()=>{pal.replaceChildren();P.forEach(k=>{const b=el("button",CI[k][0],pal);b.style.cssText=`padding:8px 10px;border-radius:8px;cursor:pointer;font-weight:700;background:${CI[k][1]};color:${["K","O","B","N","R"].includes(k)?"#fff":"#000"};border:3px solid ${k===pick?"#fff":"transparent"}`;b.onclick=()=>{pick=k;dp()}})};dp();
+      ok.style.display="block";info.textContent=`${nm} nachbauen! (Item wählen, dann ins Feld tippen)`;end=Date.now()+20000;clearInterval(iv);iv=setInterval(()=>{if(Date.now()>end)check()},200)},ms))};
+  const check=()=>{if(ph!=="go")return;ph="";clearInterval(iv);ok.style.display="none";const right=tgt.every((k,i)=>k===grid[i]);
+    if(right){const tb=Math.max(0,Math.round((end-Date.now())/1000));sc+=5+tb;info.textContent=`🎉 Richtig! +${5+tb}`}else{hp--;show(tgt);info.textContent="Nicht ganz – so wäre es richtig gewesen."}
+    hud();T.push(setTimeout(()=>hp>0?round():(info.textContent=`Vorbei! ${sc} Punkte.`,done(sc)),right?900:2000))};
+  ok.onclick=check;round();return()=>{T.forEach(clearTimeout);clearInterval(iv)}}
+
+// 🧟 Mob-Reihenfolge: Mobs erscheinen nacheinander – tippe sie in derselben Reihenfolge
+const SEQMOBS=[["🧟","Zombie"],["💀","Skelett"],["🕷️","Spinne"],["🐷","Schwein"],["🐄","Kuh"],["🐔","Huhn"],["🐺","Wolf"],["🦇","Fledermaus"],["🐑","Schaf"]];
+function gMobSeq(root,done){let seq=[],i=0,T=[],ph="",best=0;const st=el("div","",root);st.style.cssText="height:120px;display:flex;align-items:center;justify-content:center;font-size:84px;max-width:360px;margin:0 auto;border-radius:12px;background:var(--pn);border:1px solid var(--ln)";
+  const info=el("p","",root,"ex");info.style.cssText="text-align:center;margin:8px 0";const g=el("div","",root);g.style.cssText="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;max-width:360px;margin:0 auto";
+  const B=SEQMOBS.map(([e,n],k)=>{const b=el("button",e,g);b.title=n;b.setAttribute("aria-label",n);b.style.cssText="font-size:34px;padding:10px;border-radius:12px;border:1px solid var(--ln);background:var(--pn);cursor:pointer";b.onclick=()=>tap(k);return b});
+  const play=()=>{ph="show";i=0;seq.push(Math.random()*SEQMOBS.length|0);info.textContent=`Merk dir die Reihenfolge (${seq.length} Mobs) …`;const sp=Math.max(380,900-seq.length*40);
+    seq.forEach((k,j)=>{T.push(setTimeout(()=>{st.textContent=SEQMOBS[k][0]},j*sp));T.push(setTimeout(()=>{st.textContent=""},j*sp+sp*.75))});T.push(setTimeout(()=>{ph="go";st.textContent="❓";info.textContent="Jetzt du – tippe die Mobs der Reihe nach."},seq.length*sp+150))};
+  const tap=k=>{if(ph!=="go")return;st.textContent=SEQMOBS[k][0];if(k===seq[i]){i++;if(i===seq.length){ph="";best=seq.length;info.textContent=`✔ ${seq.length} geschafft!`;T.push(setTimeout(play,800))}}
+    else{ph="";st.textContent="✕";info.textContent=`Falsch! Richtig wäre ${SEQMOBS[seq[i]][0]} gewesen. Du hast ${best} Mobs geschafft.`;T.push(setTimeout(()=>done(best),1200))}};
+  T.push(setTimeout(play,500));return()=>T.forEach(clearTimeout)}
+// 🔍 Verändertes Bild: zwei Bauten, 5 Unterschiede – auf Zeit
+function gDiff(root,done){const BC=["#79b4f2","#5aa646","#866043","#8a8a8a","#a0773f","#e3d29b","#c92a2a","#f0c63c","#4ee2ec","#3a76d8","#ffffff"];const N=9;let sc=0,img=0,A=[],Bv=[],dif=new Set(),found=new Set(),end=0,iv=null,T=[],run=true;
+  const top=el("div","",root);top.style.cssText="display:flex;justify-content:space-between;max-width:440px;margin:0 auto 6px;font-weight:700";const tl=el("span","",top),sd=el("span","",top);
+  const info=el("p","Finde die 5 Unterschiede – tippe sie im rechten oder linken Bild an. Falsch tippen kostet 3 Sekunden.",root,"ex");info.style.cssText="text-align:center;margin:4px 0 8px";
+  const wr=el("div","",root);wr.style.cssText="display:flex;gap:10px;justify-content:center;flex-wrap:wrap";
+  const mkG=()=>{const g=el("div","",wr);g.style.cssText=`display:grid;grid-template-columns:repeat(${N},1fr);width:min(44vw,210px);gap:0;border-radius:6px;overflow:hidden;border:2px solid var(--ln)`;
+    return[...Array(N*N)].map((_,i)=>{const b=el("div","",g);b.style.cssText="aspect-ratio:1;cursor:pointer;position:relative";b.onclick=()=>tap(i,b);return b})};
+  const G1=mkG(),G2=mkG();
+  const gen=()=>{A=[];for(let r=0;r<N;r++)for(let c=0;c<N;c++){const gl=4+Math.round(Math.sin(c*.9+img)*1.2);A.push(r<gl?0:r===gl?1:r<gl+3?2:3)}
+    for(let k=0;k<10;k++){const c=1+(Math.random()*(N-2)|0),gl=4+Math.round(Math.sin(c*.9+img)*1.2);const h=1+(Math.random()*3|0),col=[4,5,6,7,8,9,10][Math.random()*7|0];for(let y=1;y<=h;y++)if(gl-y>=0)A[(gl-y)*N+c]=col}
+    Bv=[...A];dif=new Set();while(dif.size<5){const i=Math.random()*N*N|0;if(dif.has(i))continue;let nv;do nv=Math.random()*BC.length|0;while(nv===A[i]);Bv[i]=nv;dif.add(i)}found=new Set();
+    G1.forEach((b,i)=>{b.style.background=BC[A[i]];b.style.outline=""});G2.forEach((b,i)=>{b.style.background=BC[Bv[i]];b.style.outline=""})};
+  const hud=()=>{tl.textContent=`⏱️ ${Math.max(0,Math.ceil((end-Date.now())/1000))} s`;sd.textContent=`Bild ${img+1} · ${found.size}/5 · ${sc} Punkte`};
+  const tap=(i)=>{if(!run)return;if(dif.has(i)&&!found.has(i)){found.add(i);sc+=2;[G1[i],G2[i]].forEach(b=>b.style.outline="3px solid #e9bc57");
+      if(found.size===5){const tb=Math.max(0,Math.round((end-Date.now())/1000/2));sc+=tb;info.textContent=`🎉 Alle gefunden! +${tb} Zeitbonus – nächstes Bild (+20 s)`;img++;end+=20000;T.push(setTimeout(gen,700))}}
+    else if(!found.has(i)){end-=3000;info.textContent="Daneben – minus 3 Sekunden!"}hud()};
+  end=Date.now()+45000;gen();hud();iv=setInterval(()=>{hud();if(Date.now()>=end&&run){run=false;clearInterval(iv);dif.forEach(i=>{if(!found.has(i))[G1[i],G2[i]].forEach(b=>b.style.outline="3px solid #e74c3c")});info.textContent=`Zeit um! ${sc} Punkte.`;T.push(setTimeout(()=>done(sc),1200))}},200);
+  return()=>{run=false;clearInterval(iv);T.forEach(clearTimeout)}}
+
+// 🧩 Verzauberungs-Logik: Hinweise lesen und herausfinden, wer welches Item mit wie vielen Diamanten hat
+function gLogic(root,done){const IT=["⚔️ Schwert","🏹 Bogen","⛏️ Spitzhacke"],DI=[3,5,8];let names=["Steve","Alex","Herobrine"];
+  try{const D=(CTX.data||[]).map(p=>p.display_name).filter(Boolean).sort(()=>Math.random()-.5);if(D.length>=3)names=D.slice(0,3)}catch{}
+  let hp=3,sc=0,n=0,end=0,iv=null,sol=null,T=[];const P3=[[0,1,2],[0,2,1],[1,0,2],[1,2,0],[2,0,1],[2,1,0]],ALL=[];P3.forEach(a=>P3.forEach(b=>ALL.push([a,b])));
+  const top=el("div","",root);top.style.cssText="display:flex;justify-content:space-between;max-width:440px;margin:0 auto 6px;font-weight:700";const hd=el("span","",top),sd=el("span","",top);
+  const cl=el("ol","",root);cl.style.cssText="max-width:440px;margin:6px auto;padding-left:22px;line-height:1.7";const tb=el("div","",root);tb.style.cssText="max-width:440px;margin:8px auto;display:grid;grid-template-columns:auto 1fr 1fr;gap:6px;align-items:center";
+  const info=el("p","",root,"ex");info.style.textAlign="center";const ok=el("button","✓ Prüfen",root,"fnb");ok.style.cssText="display:block;margin:8px auto";
+  // Hinweis-Bausteine: [Text, Test(lösung)]
+  const clues=s=>{const[it,di]=s,L=[];const nm=i=>names[i];
+    const ART=["das","den","die"];
+    for(let p=0;p<3;p++)for(let q=0;q<3;q++){L.push([`${nm(p)} hat ${it[p]===q?"":"nicht "}${ART[q]} ${IT[q].slice(3)}.`,c=>(c[0][p]===q)===(it[p]===q)]);
+      L.push([`${nm(p)} hat ${di[p]===q?"":"nicht "}${DI[q]} Diamanten.`,c=>(c[1][p]===q)===(di[p]===q)])}
+    for(let q=0;q<3;q++)for(let d=0;d<3;d++){const who=it.indexOf(q),t=di[who]===d;L.push([`Wer ${ART[q]} ${IT[q].slice(3)} hat, hat ${t?"":"nicht "}${DI[d]} Diamanten.`,c=>(c[1][c[0].indexOf(q)]===d)===t])}
+    for(let p=0;p<3;p++)for(let r=0;r<3;r++)if(p!==r&&di[p]>di[r])L.push([`${nm(p)} hat mehr Diamanten als ${nm(r)}.`,c=>c[1][p]>c[1][r]]);
+    return L.sort(()=>Math.random()-.5)};
+  const make=()=>{const s=ALL[Math.random()*ALL.length|0],L=clues(s);let use=[],cand=ALL;for(const cl of L){if(cand.length===1)break;const nc=cand.filter(cl[1]);if(nc.length<cand.length){use.push(cl);cand=nc}}
+    for(let k=use.length-1;k>=0;k--){const rest=use.filter((_,j)=>j!==k);if(ALL.filter(c=>rest.every(q=>q[1](c))).length===1)use=rest}return[s,use]};
+  const hud=()=>{hd.textContent=hrt(hp)+`  ⏱️ ${Math.max(0,Math.ceil((end-Date.now())/1000))} s`;sd.textContent=`Rätsel ${n} · ${sc} Punkte`};
+  let selI=[],selD=[];
+  const round=()=>{n++;const[s,use]=make();sol=s;cl.replaceChildren();use.forEach(c=>el("li",c[0],cl));tb.replaceChildren();el("b","",tb);el("b","Item",tb);el("b","Diamanten",tb);selI=[];selD=[];
+    names.forEach((nm,p)=>{el("span",nm,tb);const a=document.createElement("select"),b=document.createElement("select");[["","–"],...IT.map((t,i)=>[i,t])].forEach(([v,t])=>el("option",t,a).value=v);[["","–"],...DI.map((t,i)=>[i,"💎 "+t])].forEach(([v,t])=>el("option",t,b).value=v);tb.append(a,b);selI.push(a);selD.push(b)});
+    info.textContent="Jeder hat ein anderes Item und eine andere Diamanten-Zahl.";end=Date.now()+120000;hud()};
+  ok.onclick=()=>{const ci=selI.map(s=>s.value===""?-1:+s.value),cd=selD.map(s=>s.value===""?-1:+s.value);if(ci.includes(-1)||cd.includes(-1)){info.textContent="Bitte erst alles ausfüllen.";return}
+    if(ci.join()===sol[0].join()&&cd.join()===sol[1].join()){const b=Math.round((end-Date.now())/4000);sc+=10+Math.max(0,b);info.textContent=`🎉 Gelöst! +${10+Math.max(0,b)}`;T.push(setTimeout(round,900))}
+    else{hp--;info.textContent="Leider falsch – noch einmal genau lesen!";hud();if(hp<=0){clearInterval(iv);done(sc)}}};
+  iv=setInterval(()=>{hud();if(Date.now()>end){hp--;info.textContent="Zeit um – neues Rätsel.";if(hp<=0){clearInterval(iv);done(sc)}else round()}},250);round();
+  return()=>{clearInterval(iv);T.forEach(clearTimeout)}}
+
+// 🗼 Türme vergleichen: zwei Türme nacheinander sehen – welcher war höher?
+function gTower(root,done){const W=300,H=360,{c,x}=cv(root,W,H);let r=0,hp=3,sc=0,T=[],a=0,b=0,ph="";const BC=["#8a8a8a","#a0773f","#e3d29b","#c92a2a","#5aa646","#3a76d8","#f0c63c"];
+  const info=el("p","",root,"ex");info.style.textAlign="center";const row=el("div","",root);row.style.cssText="display:flex;gap:10px;justify-content:center;margin-top:8px";
+  const b1=el("button","🗼 Turm 1",row,"fnb"),b2=el("button","🗼 Turm 2",row,"fnb");b1.disabled=b2.disabled=true;
+  const draw=(n,lab)=>{x.fillStyle="#0d1424";x.fillRect(0,0,W,H);x.fillStyle="#3d6b34";x.fillRect(0,H-20,W,20);if(n){const s=9,ox=W/2-s/2+((Math.random()*60)|0)-30;for(let k=0;k<n;k++){x.fillStyle=BC[(k*7+n)%BC.length];x.fillRect(ox,H-20-(k+1)*s,s,s-1)}}
+    x.fillStyle="#fff";x.font="bold 18px system-ui";x.textAlign="left";x.fillText(lab||"",10,26);x.textAlign="right";x.font="14px system-ui";x.fillText(hrt(hp)+`  ${sc}`,W-10,24)};
+  const round=()=>{r++;const diff=Math.max(1,7-Math.floor(r/2)),base=10+(Math.random()*18|0);a=base;b=base+(Math.random()<.5?diff:-diff);if(b<4)b=base+diff;
+    ph="show";b1.disabled=b2.disabled=true;info.textContent=`Runde ${r}: Schau genau hin …`;const ms=Math.max(500,1300-r*60);
+    draw(a,"Turm 1");T.push(setTimeout(()=>draw(0,""),ms));T.push(setTimeout(()=>draw(b,"Turm 2"),ms+500));T.push(setTimeout(()=>{draw(0,"");ph="ask";b1.disabled=b2.disabled=false;info.textContent="Welcher Turm war höher?"},2*ms+500))};
+  const ans=k=>{if(ph!=="ask")return;ph="";b1.disabled=b2.disabled=true;const right=(a>b?1:2)===k;if(right){sc++;info.textContent=`Richtig! (${a} gegen ${b} Blöcke)`}else{hp--;info.textContent=`Falsch – Turm 1 hatte ${a}, Turm 2 ${b} Blöcke.`}
+    draw(0,"");T.push(setTimeout(()=>hp>0?round():(info.textContent=`Vorbei! ${sc} Punkte.`,done(sc)),1300))};
+  b1.onclick=()=>ans(1);b2.onclick=()=>ans(2);const un=kKey(e=>{if(e.key==="1"||e.key==="ArrowLeft")ans(1);if(e.key==="2"||e.key==="ArrowRight")ans(2)});
+  draw(0,"");T.push(setTimeout(round,600));return()=>{T.forEach(clearTimeout);un()}}
+
+// 📍 Ort-Erkennen: Wo auf der Karte liegt dieser Ort?
+function gWhere(root,done){const S={T:[],dead:false};gWhereA(root,(v)=>{if(!S.dead)done(v)},S);return()=>{S.dead=true;S.T.forEach(clearTimeout)}}
+async function gWhereA(root,done,ST){const info=el("p","Lade Orte …",root,"ex");info.style.textAlign="center";const T=ST.T;
+  try{await recLoad()}catch{}const key=SERVERS.some(s=>s.key===CUR)?CUR:(SERVERS[0]||{}).key;
+  const L=[...(OV.places||[]),...GPLACES.filter(q=>!(OV.placesHidden||[]).includes(q.id))].filter(p=>(p.dim||"overworld")==="overworld"&&(!p.server||p.server==="all"||p.server===key));
+  if(L.length<3){info.textContent="Dafür braucht es mindestens 3 Orte in der Oberwelt – speichert welche mit /ort Name.";return}
+  const W=360,H=300,{c,x,pos}=cv(root,W,H);info.remove();root.append(info);
+  const xs=L.map(p=>+p.x),zs=L.map(p=>+p.z),spanX=Math.max(...xs)-Math.min(...xs),spanZ=Math.max(...zs)-Math.min(...zs),pad=Math.max(120,Math.max(spanX,spanZ)*.25);
+  let x0=Math.min(...xs)-pad,z0=Math.min(...zs)-pad,w=spanX+2*pad,h=spanZ+2*pad;if(w/h<W/H)w=h*W/H;else h=w*H/W;x0=(Math.min(...xs)+Math.max(...xs))/2-w/2;z0=(Math.min(...zs)+Math.max(...zs))/2-h/2;
+  const S=W/w,tw=(px)=>(px-x0)*S,tz=(pz)=>(pz-z0)*S,tiles=[];
+  try{const I=await fetch(`map/${key}/index.json`,{cache:"no-cache"}).then(r=>r.ok?r.json():null);(I&&I.overworld||[]).forEach(([rx,rz])=>{if(rx*512>x0+w||rx*512+512<x0||rz*512>z0+h||rz*512+512<z0)return;const im=new Image();im.src=`map/${key}/overworld/r.${rx}.${rz}.png?${I.time}`;im.onload=()=>base();tiles.push([rx,rz,im])})}catch{}
+  const base=()=>{x.fillStyle="#1b2433";x.fillRect(0,0,W,H);x.imageSmoothingEnabled=false;tiles.forEach(([rx,rz,im])=>{if(im.complete&&im.naturalWidth)x.drawImage(im,tw(rx*512),tz(rz*512),512*S,512*S)});
+    x.strokeStyle="#ffffff22";x.lineWidth=1;const st=[100,250,500,1000,2500,5000].find(s=>w/s<=8)||10000;for(let gx=Math.ceil(x0/st)*st;gx<x0+w;gx+=st){x.beginPath();x.moveTo(tw(gx),0);x.lineTo(tw(gx),H);x.stroke()}for(let gz=Math.ceil(z0/st)*st;gz<z0+h;gz+=st){x.beginPath();x.moveTo(0,tz(gz));x.lineTo(W,tz(gz));x.stroke()}
+    x.fillStyle="#fff";x.beginPath();x.arc(tw(0),tz(0),3,0,7);x.fill();x.font="11px system-ui";x.fillText("Spawn",tw(0)+5,tz(0)-5)};
+  const R=8,order=[];while(order.length<R)order.push(...[...L].sort(()=>Math.random()-.5));let k=0,sc=0,ph="";
+  const ask=()=>{if(k>=R){info.textContent=`Fertig! ${sc} von ${R*100} Punkten.`;T.push(setTimeout(()=>done(sc),900));return}base();const p=order[k];ph="go";info.textContent=`${k+1}/${R}: Wo liegt „${p.name}“? (${sc} Punkte)`};
+  c.onpointerdown=e=>{if(ph!=="go")return;ph="";const[px,py]=pos(e),p=order[k],gx=x0+px/S,gz=z0+py/S,d=Math.round(Math.hypot(gx-p.x,gz-p.z)),pts=Math.max(0,Math.round(100*(1-d/(Math.max(w,h)*.3))));sc+=pts;
+    x.strokeStyle="#fff";x.setLineDash([5,4]);x.beginPath();x.moveTo(px,py);x.lineTo(tw(p.x),tz(p.z));x.stroke();x.setLineDash([]);x.fillStyle="#e74c3c";x.beginPath();x.arc(px,py,6,0,7);x.fill();x.fillStyle="#52e585";x.beginPath();x.arc(tw(p.x),tz(p.z),7,0,7);x.fill();
+    info.textContent=`${d} Blöcke daneben → +${pts} Punkte`;k++;T.push(setTimeout(ask,1500))};
+  if(ST.dead)return;base();ask()}
+
+// 💚 Dorfbewohner-Handel: günstig kaufen, teuer verkaufen – 12 Tage, die Preise ändern sich jeden Tag
+function gTrade(root,done){const G=[["🌾","Weizen",4],["📜","Papier",6],["⚙️","Eisen",12],["🥔","Kartoffel",3],["🧭","Kompass",18],["🍞","Brot",5]];let em=20,day=1,inv=G.map(()=>0),pr=G.map(g=>g[2]),tr=G.map(()=>0),ev="",T=[],iv=null,dEnd=0;const D=12,DUR=9000;
+  const top=el("div","",root);top.style.cssText="display:flex;justify-content:space-between;max-width:440px;margin:0 auto 6px;font-weight:700";const hd=el("span","",top),sd=el("span","",top);
+  const bar=el("div","",root);bar.style.cssText="height:6px;max-width:440px;margin:0 auto 6px;border-radius:3px;background:var(--ln);overflow:hidden";const bf=el("div","",bar);bf.style.cssText="height:100%;background:#2ecc71;width:100%";
+  const evp=el("p","",root,"ex");evp.style.cssText="text-align:center;min-height:1.3em;margin:2px 0 6px";const tb=el("div","",root);tb.style.cssText="max-width:440px;margin:0 auto;display:grid;grid-template-columns:1fr auto auto auto auto;gap:6px;align-items:center";
+  const draw=()=>{hd.textContent=`💚 ${em} Smaragde`;sd.textContent=`Tag ${day} von ${D}`;tb.replaceChildren();["Ware","Preis","Hast","",""].forEach(t=>el("b",t,tb));
+    G.forEach(([e,n],i)=>{const tr0=tr[i];el("span",`${e} ${n}`,tb);const pp=el("b",`${pr[i]} 💚 ${tr0>0?"▲":tr0<0?"▼":""}`,tb);pp.style.color=tr0>0?"#52e585":tr0<0?"#f2677a":"";el("span",String(inv[i]),tb);
+      const bb=el("button","Kaufen",tb,"fnb"),sb=el("button","Verkaufen",tb,"fnb");bb.disabled=em<pr[i];sb.disabled=!inv[i];bb.style.padding=sb.style.padding="6px 10px";
+      bb.onclick=()=>{if(em>=pr[i]){em-=pr[i];inv[i]++;draw()}};sb.onclick=()=>{if(inv[i]){inv[i]--;em+=Math.max(1,pr[i]-1);draw()}}})};
+  const newDay=()=>{ev="";G.forEach((g,i)=>{const drift=(g[2]-pr[i])*.25,ch=Math.round(drift+(Math.random()-.5)*g[2]*.6);const np=Math.max(1,pr[i]+ch);tr[i]=Math.sign(np-pr[i]);pr[i]=np});
+    if(Math.random()<.35){const i=Math.random()*G.length|0;pr[i]=pr[i]*2;tr[i]=1;ev=`📣 Heute zahlen die Dorfbewohner doppelt für ${G[i][1]}!`}else if(Math.random()<.3){const i=Math.random()*G.length|0;pr[i]=Math.max(1,Math.round(pr[i]/2));tr[i]=-1;ev=`🏷️ ${G[i][1]} ist heute im Angebot – halber Preis!`}
+    evp.textContent=ev||"Kauf billig, verkauf teuer. Verkaufen bringt 1 Smaragd weniger als der Kaufpreis.";dEnd=Date.now()+DUR;draw()};
+  iv=setInterval(()=>{const f=Math.max(0,(dEnd-Date.now())/DUR);bf.style.width=f*100+"%";if(f<=0){if(day>=D){clearInterval(iv);let fin=em;inv.forEach((q,i)=>fin+=q*Math.max(1,pr[i]-1));evp.textContent=`Markt geschlossen! Alles verkauft: ${fin} Smaragde.`;tb.querySelectorAll("button").forEach(b=>b.disabled=true);T.push(setTimeout(()=>done(fin),1200))}else{day++;newDay()}}},100);
+  newDay();return()=>{clearInterval(iv);T.forEach(clearTimeout)}}
+
 // ---------- Spieler des Monats ----------
 const MONN=m=>["Jänner","Februar","März","April","Mai","Juni","Juli","August","September","Oktober","November","Dezember"][+m.slice(5)-1]+" "+m.slice(0,4);
 async function somBox(data){const b=$("som");b.replaceChildren();const C=await shopLoad();if(!C||OV.showSom===false||OV.showShop===false){b.hidden=true;return}b.hidden=false;
@@ -1394,6 +1686,22 @@ function gClick(root,done){let S={b:0,t:0,p:1,h:0,m:0,ts:Date.now()};try{Object.
   const upd=()=>{txt();sh.replaceChildren();[["p","⛏️ Bessere Spitzhacke","+1 pro Klick",S.p-1],["h","🧟 Zombie-Helfer","+1 pro Sekunde",S.h],["m","🏭 Mine","+8 pro Sekunde",S.m]].forEach(([k,t,d,c])=>{const b=el("button",`${t} (${c}) – ${n(cost[k]())} 🧱 · ${d}`,sh,"fnb");b.disabled=S.b<cost[k]();b.onclick=()=>{S.b-=cost[k]();S[k]++;upd()}})};
   bt.onclick=()=>{S.b+=S.p;S.t+=S.p;txt()};const iv=setInterval(()=>{S.b+=rate();S.t+=rate();upd();sv()},1000);upd();
   const fin=el("button","Beenden & Ergebnis speichern",root,"fnb");fin.style.cssText+=";display:block;margin:14px auto";fin.onclick=()=>{clearInterval(iv);sv();done(Math.floor(S.t))};return()=>{clearInterval(iv);sv()}}
+GAMES.push(["pixel","🧱 Pixel-Nachbau","Ein Block-Bild blitzt kurz auf – bau es aus dem Gedächtnis nach. Fehlerfrei geht's eine Stufe höher, mit Fehlern kostet's ein Herz.",gPixel,0," Punkte"]);
+GAMES.push(["shield","🛡️ Schild-Block","Pfeile kommen von links und rechts – halte den Schild rechtzeitig auf die richtige Seite (← / → oder tippen).",gShield,0," Pfeile"]);
+GAMES.push(["creeper","💥 Creeper-Entschärfen","Der Creeper zischt – je länger du dich traust, desto mehr Punkte. Aber wann er explodiert, weiß niemand. 5 Creeper.",gCreeper,0," Punkte"]);
+GAMES.push(["crit","⚔️ Kritischer Treffer","Schlag zu, wenn der Pfeil im grünen Feld ist – ganz oben gibt's einen kritischen Treffer. Es wird immer schneller.",gCrit,0," Punkte"]);
+GAMES.push(["cooldown","🗡️ Angriffs-Cooldown","Zombies kommen – nur mit vollem Schwert-Balken erledigst du sie. Wer zu früh schlägt, verliert Zeit.",gCooldown,0," Zombies"]);
+GAMES.push(["door","🚪 Tür-Timing","Öffne die Tür für Dorfbewohner, schließ sie vor Zombies. Tippen oder Leertaste.",gDoor,0," gerettet"]);
+GAMES.push(["switch","🛤️ Loren-Weichen","Stell die Weichen so, dass jede Lore an der Station mit ihrer Farbe ankommt.",gSwitch,0," Loren"]);
+GAMES.push(["chest","📦 Truhen-Memory","Merk dir, was wo in der Truhe liegt – dann zeig, wo das gesuchte Item war.",gChest,0," Punkte"]);
+GAMES.push(["path","🔦 Wegfinder","Ein Weg durch die Höhle leuchtet kurz auf – geh ihn danach im Dunkeln nach.",gPath,0," Punkte"]);
+GAMES.push(["recipe","🛠️ Rezept-Blitz","Ein Rezept blitzt kurz auf – leg es aus dem Gedächtnis in die Werkbank.",gRecipe,0," Punkte"]);
+GAMES.push(["mobseq","🧟 Mob-Reihenfolge","Mobs erscheinen nacheinander – tippe sie in derselben Reihenfolge. Jede Runde einer mehr.",gMobSeq,0," Mobs"]);
+GAMES.push(["diff","🔍 Fehlersuche","Zwei Bauten, fünf Unterschiede – finde sie, bevor die Zeit abläuft.",gDiff,0," Punkte"]);
+GAMES.push(["logic","🧩 Diamanten-Logik","Lies die Hinweise und finde heraus, wer welches Item und wie viele Diamanten hat.",gLogic,0," Punkte"]);
+GAMES.push(["tower","🗼 Türme vergleichen","Zwei Türme werden nacheinander kurz gezeigt – welcher war höher?",gTower,0," richtig"]);
+GAMES.push(["where","📍 Ort-Erkennen","Ein Ort von eurem Server wird genannt – tippe auf der echten Karte, wo er liegt.",gWhere,0," Punkte"]);
+GAMES.push(["trade","💚 Dorfbewohner-Handel","12 Tage Markt: billig einkaufen, teuer verkaufen. Am Ende zählen deine Smaragde.",gTrade,0," Smaragde"]);
 GAMES.push(["redstone","⚡ Redstone-Rätsel","Drehe die Leitungen, bis die Lampe leuchtet – so viele Rätsel wie möglich in 90 Sekunden.",gRedstone,0," Rätsel"]);
 GAMES.push(["snake","🛤️ Lore-Snake","Sammle Erze mit der Lore – jede Erzader macht deine Schienen länger.",gSnake,0," Punkte"]);
 GAMES.push(["craftle","🧩 Craftle","Das tägliche Crafting-Rätsel: Errate das Rezept in 6 Versuchen.",gCraftle,0," Punkte"]);

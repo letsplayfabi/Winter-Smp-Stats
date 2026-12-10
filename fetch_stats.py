@@ -131,7 +131,7 @@ def mojang(uuid):
 
 
 REC_GAMES = ["redstone", "snake", "craftle", "whobuilt", "react", "aim", "catch", "flap", "statsguess", "stack", "bow", "fish",
-             "cart", "mem", "note", "g2048", "hilo", "skin", "guess"]  # Reihenfolge NIE ändern (steckt in den Rekord-Codes)
+             "cart", "mem", "note", "g2048", "hilo", "skin", "guess", "pixel", "shield", "creeper", "crit", "cooldown", "door", "switch", "chest", "path", "recipe", "mobseq", "diff", "logic", "tower", "where", "trade"]  # nur hinten anhängen, nie umsortieren  # Reihenfolge NIE ändern (steckt in den Rekord-Codes)
 REC_LOW = {"react", "mem"}
 
 
