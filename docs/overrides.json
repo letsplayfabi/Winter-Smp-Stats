@@ -456,5 +456,9 @@
   "galleryAuto": false,
   "placesEdit": {},
   "placesDeleted": [],
-  "showCompare": true
+  "showCompare": true,
+  "showRecordBoard": true,
+  "showRace": true,
+  "wrapped": "auto",
+  "plots": []
 }
