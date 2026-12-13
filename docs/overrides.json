@@ -433,17 +433,7 @@
       "id": "2026-11-28-mx0pw0hd"
     }
   ],
-  "polls": [
-    {
-      "id": "v1796748135534",
-      "q": "Sollen wir Clumps instalieren? (kleine Xp punkte zu einem machen)",
-      "opts": [
-        "JA",
-        "NEIN"
-      ],
-      "end": "2026-12-11"
-    }
-  ],
+  "polls": [],
   "placesHidden": [],
   "worldmap": {
     "request": "2026-11-28T23:44",
@@ -454,7 +444,17 @@
   "showPaper": true,
   "showSom": true,
   "galleryAuto": false,
-  "placesEdit": {},
+  "placesEdit": {
+    "g1795911522121": {
+      "name": "Gaffel Haus",
+      "type": "other",
+      "dim": "overworld",
+      "x": -45,
+      "y": 136,
+      "z": 107,
+      "gallery": "d1581709556457676830"
+    }
+  },
   "placesDeleted": [],
   "showCompare": true,
   "showRecordBoard": true,
