@@ -110,6 +110,32 @@
       "desc": "",
       "src": "discord",
       "discordUser": "710071542645653535"
+    },
+    {
+      "id": "d1581710962598084689",
+      "image": "gallery/d1581710962598084689.jpg",
+      "thumb": "gallery/td1581710962598084689.jpg",
+      "title": "Eisen Farm",
+      "by": "Letsplayfabi",
+      "date": "2026-12-13",
+      "server": "all",
+      "desc": "",
+      "src": "discord",
+      "discordUser": "710071542645653535",
+      "pending": true
+    },
+    {
+      "id": "d1581711144173969559",
+      "image": "gallery/d1581711144173969559.jpg",
+      "thumb": "gallery/td1581711144173969559.jpg",
+      "title": "Tizian's Höhle",
+      "by": "Letsplayfabi",
+      "date": "2026-12-13",
+      "server": "all",
+      "desc": "",
+      "src": "discord",
+      "discordUser": "710071542645653535",
+      "pending": true
     }
   ]
 }
