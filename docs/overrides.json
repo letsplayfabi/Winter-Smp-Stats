@@ -452,7 +452,37 @@
       "x": -45,
       "y": 136,
       "z": 107,
-      "gallery": "d1581709556457676830"
+      "gallery": "d1581709556457676830",
+      "status": "fertig"
+    },
+    "g1797180582678": {
+      "name": "Tizian's Höhle",
+      "type": "base",
+      "dim": "overworld",
+      "x": 118,
+      "y": 171,
+      "z": -105,
+      "gallery": "d1581711144173969559"
+    },
+    "g1797180660141": {
+      "name": "Eisen Farm",
+      "type": "farm",
+      "dim": "overworld",
+      "x": -185,
+      "y": 125,
+      "z": 159,
+      "gallery": "d1581710962598084689",
+      "status": "fertig"
+    },
+    "g1797180736321": {
+      "name": "Raid Farm",
+      "type": "farm",
+      "dim": "overworld",
+      "x": 2704,
+      "y": 71,
+      "z": -33,
+      "gallery": "d1581640865795940474",
+      "status": "fertig"
     }
   },
   "placesDeleted": [],
