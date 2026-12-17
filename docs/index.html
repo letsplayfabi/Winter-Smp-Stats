@@ -1132,11 +1132,14 @@ async function paperView(){["lb","ev","gm","ga","mp","bs","av","sh"].forEach(k=>
   const sv=SERVERS.find(x=>x.key===CUR)||SERVERS[0];if(!sv)return;const d=await(STC[sv.key]||(STC[sv.key]=fetch(`data/${sv.key}/stats.json`,{cache:"no-cache"}).then(r=>r.json()))),S=await snapFor(sv.key),o=((OV.servers||{})[sv.key]||{}).players||{};
   const P=(d.players||[]).filter(p=>!(o[p.uuid]||{}).hidden).map(p=>({...p,display_name:(o[p.uuid]||{}).display_name||p.name})),ds=Object.keys(S).sort(),d0=ds.filter(x=>x<=vYMD(-7)).pop()||ds[0],old=(d0&&S[d0])||{};
   const wk=(()=>{const t=new Date(vYMD(0)+"T12:00Z"),y=Date.UTC(t.getUTCFullYear(),0,4);return 1+Math.round(((t-y)/864e5-3+((new Date(y).getUTCDay()+6)%7))/7)})(),seed=[...(vYMD(0).slice(0,4)+wk+sv.key)].reduce((a,c)=>(a*31+c.charCodeAt(0))>>>0,7),pick=(L,k=0)=>L[(seed+k*7919)%L.length];
-  const dl=(p,f)=>Math.max(0,(+f(p)||0)-(+f(old[p.uuid]||{})||0)),top=f=>P.map(p=>[p,dl(p,f)]).filter(x=>x[1]>0).sort((a,z)=>z[1]-a[1])[0];
+  const dl=(p,f)=>Math.max(0,(+f(p)||0)-(+f(old[p.uuid]||{})||0)),all=f=>P.map(p=>[p,dl(p,f)]).filter(x=>x[1]>0).sort((a,z)=>z[1]-a[1]),top=f=>{const L=all(f);if(!L.length)return null;
+    // „Auffälligkeit“: wie weit der Erste vor dem Schnitt der anderen liegt – plus ein Zufall pro Woche, damit die Schlagzeile wechselt
+    const rest=L.slice(1).map(x=>x[1]),avg=rest.length?rest.reduce((a,b)=>a+b,0)/rest.length:L[0][1]/2;return[L[0][0],L[0][1],L[0][1]/(avg+1e-9)]};
   const H=[[q=>q.deaths,(p,v)=>`${v}× gestorben! ${p} hat diese Woche kein Glück`,"Pechsträhne"],[q=>q.blocks_mined,(p,v)=>`Maulwurf-Alarm: ${p} gräbt ${n(v)} Blöcke um`,"Bergbau"],
     [q=>q.km_travelled,(p,v)=>`Auf Weltreise: ${p} legt ${n(Math.round(v*10)/10)} km zurück`,"Reisen"],[q=>q.diamonds,(p,v)=>`Diamantenfieber bei ${p}: ${v} Diamanterz gefunden!`,"Wirtschaft"],
     [q=>(q.minutes||0)/60,(p,v)=>`Dauerzocker der Woche: ${p} mit ${n(Math.round(v))} Stunden`,"Freizeit"],[q=>q.jumps,(p,v)=>`Hüpfburg-Rekord: ${p} springt ${n(v)}-mal`,"Sport"],
-    [q=>q.entities_killed,(p,v)=>`Monsterjäger ${p} besiegt ${n(v)} Mobs`,"Sicherheit"]].map(([f,t,r])=>{const x=top(f);return x?{t:t(x[0].display_name,x[1]),r,p:x[0]}:null}).filter(Boolean);
+    [q=>q.entities_killed,(p,v)=>`Monsterjäger ${p} besiegt ${n(v)} Mobs`,"Sicherheit"]].map(([f,t,r],i)=>{const x=top(f);if(!x)return null;
+      const luck=((seed*(i+3)*2654435761)>>>0)%1000/1000;return{t:t(x[0].display_name,x[1]),r,p:x[0],w:Math.log(1+Math.min(x[2],20))*(0.6+luck*0.8)}}).filter(Boolean).sort((a,z)=>z.w-a.w);
   const pap=el("div","",box,"paper"),mast=el("div","",pap,"pmast");el("div",`Ausgabe KW ${wk} · ${new Date().toLocaleDateString("de-AT",{weekday:"long",day:"numeric",month:"long",year:"numeric"})} · Preis: 1 Smaragd`,mast,"pdate");
   el("h1",`Der ${sv.name}-Bote`,mast);el("div","Unabhängig · Überparteilich · Manchmal von Creepern gesprengt",mast,"pdate");
   if(!H.length){el("p","Diese Woche war es ruhig auf dem Server – die Redaktion macht Urlaub. 🏖️",pap);return}
@@ -1479,6 +1482,7 @@ function mapView(){$("lb").hidden=true;$("ev").hidden=true;$("gm").hidden=true;$
   if(MS.dim==="overworld"){const mk2=MS.srv!=="all"?MS.srv:(SERVERS.find(x=>x.key===CUR)||SERVERS[0]||{}).key;
     fetch(`map/${mk2}/index.json`,{cache:"no-cache"}).then(r=>r.ok?r.json():null).then(I=>{if(!I||!(I.overworld||[]).length)return;svg.style.background="#1b2433";
       I.overworld.forEach(([rx,rz])=>mk("image",{href:`map/${mk2}/overworld/r.${rx}.${rz}.png?${I.time}`,x:rx*512,y:rz*512,width:512,height:512,style:"image-rendering:pixelated"},gTile));
+      (I.art||[]).forEach(a=>mk("image",{href:`map/${mk2}/detail/${a.file}?${I.time}`,x:a.x,y:a.z,width:128,height:128,style:"image-rendering:pixelated"},gTile)); // Map-Arts in voller Auflösung
       if(!list.length){const xs2=I.overworld.map(t=>t[0]*512+256),zs2=I.overworld.map(t=>t[1]*512+256),w=Math.max(800,Math.max(...xs2)-Math.min(...xs2)+600);vb={x:(Math.max(...xs2)+Math.min(...xs2))/2-w/2,y:(Math.max(...zs2)+Math.min(...zs2))/2-w/AR/2,w,h:w/AR};draw()}
       mapTime(box,wrap,svg,gTile,mk,mk2,I);
       const t=el("p",`🗺️ Echte Weltkarte von ${(SERVERS.find(x=>x.key===mk2)||{}).name||mk2} · zuletzt ergänzt am ${new Date(I.time).toLocaleDateString("de-AT",{day:"numeric",month:"long"})}`+(I.missing?` · noch ${I.missing} Regionen folgen in den nächsten Nächten`:""),box,"hmi");wrap.after(t)}).catch(()=>{})}

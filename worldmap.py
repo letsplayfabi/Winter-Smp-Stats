@@ -229,6 +229,63 @@ def render(region_bytes, small=False):
     return out.getvalue()
 
 
+# Map-Arts: einzelne Minecraft-Karten (128 × 128 Blöcke) in voller Auflösung als eigenes Bild über der Karte.
+# Im Admin unter „Echte Weltkarte“ einstellbar (overrides.worldmap.art = {server: [[x, z], …]}) – irgendein Block der Karte reicht,
+# die Position rastet aufs Minecraft-Kartenraster ein (wie eine Karte der Stufe 0 im Spiel).
+ART_DEFAULT = {"winter": [[-1000, 2000]]}
+
+
+def map_arts(ov, key):
+    arts = (ov.get("worldmap") or {}).get("art")
+    if not isinstance(arts, dict):
+        arts = ART_DEFAULT
+    out = []
+    for a in arts.get(key) or []:
+        try:
+            x, z = int(a[0]), int(a[1])
+        except (TypeError, ValueError, IndexError):
+            continue
+        p = ((x + 64) // 128 * 128 - 64, (z + 64) // 128 * 128 - 64)
+        if p not in out:
+            out.append(p)
+    return out
+
+
+def draw_arts(F, sid, rd, regions, arts, old, dd):
+    """Zeichnet jede Map-Art (128 × 128 Blöcke) in voller Auflösung. Nur neu, wenn sich eine der Regionen darunter geändert hat."""
+    from PIL import Image
+    dd.mkdir(parents=True, exist_ok=True)
+    out = []
+    for x0, z0 in arts:
+        regs = sorted({(rx, rz) for rx in (x0 // 512, (x0 + 127) // 512) for rz in (z0 // 512, (z0 + 127) // 512)})
+        names = [f"r.{a}.{b}.mca" for a, b in regs if f"r.{a}.{b}.mca" in regions]
+        sig = {n: regions[n][2] for n in names}
+        fn = f"art.{x0}.{z0}.png"
+        prev = next((d for d in old if d.get("x") == x0 and d.get("z") == z0), None)
+        if prev and prev.get("sig") == sig and prev.get("v") == VERSION and (dd / fn).exists():
+            out.append(prev)
+            continue
+        img = Image.new("RGBA", (128, 128), (0, 0, 0, 0))
+        try:
+            for n in names:
+                rx, rz, _ = regions[n]
+                png = render(F.remote(sid, f"data/{rd}/{n}"), small=False)
+                if png:
+                    img.paste(Image.open(io.BytesIO(png)).convert("RGBA"), (rx * 512 - x0, rz * 512 - z0))
+        except Exception as e:
+            print(f"  Map-Art bei {x0} {z0} fehlgeschlagen: {e}")
+            if prev:
+                out.append(prev)
+            continue
+        img.save(dd / fn, "PNG")
+        out.append({"x": x0, "z": z0, "file": fn, "sig": sig, "v": VERSION})
+        print(f"  Map-Art gezeichnet: X {x0} bis {x0 + 127}, Z {z0} bis {z0 + 127} (1 Pixel = 1 Block)")
+    for f in dd.glob("art.*.png"):
+        if f.name not in {d["file"] for d in out}:
+            f.unlink()
+    return out
+
+
 def snapshot(D, key, od, tiles, hist):
     """Karten-Zeitreise: ein verkleinertes Gesamtbild der Karte pro Monat (der aktuelle Monat wird bei jedem Lauf erneuert).
     Gibt die neue Liste der Monatsbilder zurück: [{m, x0, z0, nx, nz}]."""
@@ -345,8 +402,13 @@ def job(max_per_server=1000, minutes=70):
         except Exception as e:
             print(f"  Monatsbild für die Zeitreise fehlgeschlagen: {e}")
             hist = idx.get("history") or []
+        try:
+            arts = draw_arts(F, sid, rd, regions, map_arts(ov, sv["key"]), idx.get("art") or [], od.parent / "detail")
+        except Exception as e:
+            print(f"  Map-Arts fehlgeschlagen: {e}")
+            arts = idx.get("art") or []
         ip.write_text(json.dumps({"time": datetime.now(timezone.utc).isoformat(timespec="minutes"), "overworld": tiles, "state": state,
-                                  "missing": max(0, len(todo) - done), "history": hist}, separators=(",", ":")))
+                                  "missing": max(0, len(todo) - done), "history": hist, "art": arts}, separators=(",", ":")))
         print(f"  {done} gezeichnet, {len(tiles)} Kacheln insgesamt" + (f", {len(todo) - done} kommen beim nächsten Lauf" if len(todo) > done else ""), flush=True)
 
 
