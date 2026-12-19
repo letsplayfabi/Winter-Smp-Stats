@@ -409,7 +409,7 @@
   ],
   "showBingo": true,
   "showStreaks": true,
-  "showBestiary": false,
+  "showBestiary": true,
   "streakSeed": {},
   "advent": "always",
   "showDash": true,
