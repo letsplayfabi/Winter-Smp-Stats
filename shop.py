@@ -94,7 +94,10 @@ TOUR_NEW = ["pixel", "shield", "crit", "cooldown", "door", "switch", "chest", "p
 TOUR_FROM = date(2027, 1, 4)
 
 
-def tour_game(mon, wi):
+def tour_game(mon, wi, pick=None):
+    # im Admin selbst gewählt (overrides.tourPick = {"2026-12-21": "snake"} – Schlüssel ist der Montag)
+    if pick and pick.get(mon.isoformat()) in REC_GAMES:
+        return pick[mon.isoformat()]
     if mon < TOUR_FROM:
         return TOUR_GAMES[(wi * 7 + 3) % len(TOUR_GAMES)]
     L = TOUR_GAMES + TOUR_NEW
@@ -120,12 +123,13 @@ def _tour_winners(D, servers, today):
                 for sc, day, *_ in arr:
                     recs.append((u, REC_GAMES[int(gi)] if int(gi) < len(REC_GAMES) else None, sc, day))
     out = []
+    pick = _jl(D / "overrides.json", {}).get("tourPick") or {}
     mon0 = today - timedelta(days=today.weekday())
     for w in range(1, 9):
         mon = mon0 - timedelta(days=7 * w)
         ms = int(datetime(mon.year, mon.month, mon.day, tzinfo=timezone.utc).timestamp() * 1000)
         wi = round(ms / 604800000)
-        game = tour_game(mon, wi)
+        game = tour_game(mon, wi, pick)
         d0 = (mon - date(2026, 1, 1)).days & 4095
         best = {}
         for u, g, sc, day in recs:
@@ -135,6 +139,43 @@ def _tour_winners(D, servers, today):
             win = (min if game in REC_LOW else max)(best, key=best.get)
             out.append((mon.isoformat(), win, game))
     return out
+
+
+def _pointlog(D, servers, md, earned, spent):
+    """Punkte-Verlauf für die Webseite: pro Spieler [Zeit, +/-Punkte, Text], neueste zuletzt (max. 300)."""
+    names = {}
+    for sv in servers:
+        for p in (_jl(D / "data" / sv["key"] / "stats.json", {}) or {}).get("players", []):
+            names[p.get("uuid")] = p.get("name")
+    lab = {}
+    for m in md:
+        for o in (m.get("market") or []) + (m.get("requests") or []):
+            if isinstance(o, dict) and o.get("id"):
+                lab[str(o["id"])] = f"{o.get('cnt', 1)}× {o.get('label', 'Item')}" if o.get("cnt", 1) > 1 else o.get("label", "Item")
+    log = {}
+    for e in earned.values():
+        if e.get("p"):
+            log.setdefault(e["u"], []).append([e.get("t", ""), e["p"], e.get("txt", "")])
+    for k, s in spent.items():
+        if not s.get("ok") or not s.get("preis"):
+            continue
+        it = s.get("item")
+        if it in ITEM:
+            txt = "Gekauft: " + ITEM[it]["name"]
+        elif it == "geschenk":
+            to = (earned.get("gift:" + k) or {}).get("u")
+            txt = "Geschenk an " + (names.get(to) or "jemanden")
+        elif it == "wette":
+            txt = "Wette auf " + (names.get(s.get("on")) or "jemanden")
+        elif it == "boerse":
+            txt = "Börse: " + lab.get(k[3:], "Item") + " gekauft"
+        elif it == "suchauftrag":
+            txt = "Suchauftrag: " + lab.get(k[3:], "Item")
+        else:
+            txt = "Ausgegeben"
+        log.setdefault(s["u"], []).append([s.get("t", ""), -s["preis"], txt])
+    out = {u: sorted(v, key=lambda x: x[0])[-300:] for u, v in log.items()}
+    (D / "data" / "pointlog.json").write_text(json.dumps(out, ensure_ascii=False, separators=(",", ":")))
 
 
 def apply(D, servers, today):
@@ -281,6 +322,7 @@ def apply(D, servers, today):
         for u, e in (m.get("equip") or {}).items():
             equip.setdefault(u, {}).update({k2: ALIAS.get(v2, v2) for k2, v2 in (e or {}).items()})
     lp.write_text(json.dumps(L, ensure_ascii=False, separators=(",", ":")))
+    _pointlog(D, servers, md, earned, spent)
 
     log = {}
     for e in earned.values():

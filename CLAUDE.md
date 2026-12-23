@@ -142,3 +142,7 @@ Sprache: Antworte immer auf Deutsch. Der Besitzer ist kein Profi-Entwickler – 
 - Shop: `shopPreview(me,item)` zeigt den eigenen Profilkopf mit dem Artikel.
 - Börse: `mkPic()` lädt `https://minecraft.wiki/images/Invicon_<Name>.png`, bei Fehler Emoji; Admin-Schalter `overrides.marketImages`.
 - fetch_stats.py: alte `maybe_map()` entfernt (Karte macht nur noch worldmap.py).
+
+## Punkte-Verlauf und Spiel der Woche wählen
+- shop.py `_pointlog()` schreibt `docs/data/pointlog.json` = {uuid: [[Zeit, ±Punkte, Text], …]} (max. 300, aus points.json earned + ok spent). Die Seite lädt die Datei erst beim Klick auf „📈 Punkte-Verlauf“ (Profil-Punktebox und „Mein Konto“ im Shop): `ptHistBtn`/`ptHist`.
+- Spiel der Woche: `overrides.tourPick = {"<Montag ISO>": "<Spiel-Key>"}`, Admin-Reiter „🏆 Turnier“ (`tpRender`, `TPICK`, 5 Wochen). Wird in `tourWeek()` (index.html) und `tour_game(mon, wi, pick)` (shop.py, Siegerwertung) zuerst geprüft; nur Keys aus REC_GAMES gelten.
