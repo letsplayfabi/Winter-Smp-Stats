@@ -447,7 +447,15 @@
   "worldmap": {
     "request": "2026-11-28T23:44",
     "enabled": true,
-    "every": 7
+    "every": 7,
+    "art": {
+      "winter": [
+        [
+          -1000,
+          2000
+        ]
+      ]
+    }
   },
   "showShop": true,
   "showPaper": true,
@@ -499,5 +507,9 @@
   "showRecordBoard": true,
   "showRace": true,
   "wrapped": "auto",
-  "plots": []
+  "plots": [],
+  "tourPick": {
+    "2026-12-21": "trade"
+  },
+  "marketImages": true
 }
