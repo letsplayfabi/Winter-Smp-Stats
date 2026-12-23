@@ -130,3 +130,15 @@ Sprache: Antworte immer auf Deutsch. Der Besitzer ist kein Profi-Entwickler – 
 - Namensfarbe (Shop): `p.ncol` färbt den Namen (Diagramme, nameEl, Profil) und hat Vorrang vor der Admin-Farbe (`color:sh.color||x.color`).
 - Minispiel `pixel` (gPixel, „Pixel-Nachbau“): REC_GAMES-Index 19 – in index.html, fetch_stats.py, shop.py und Mod-REC_NAMES hinten angehängt. Nicht in TOUR_GAMES (das würde die laufende Turnier-Rotation verschieben).
 - 15 neue Minispiele (REC_GAMES-Index 20–34, überall hinten angehängt): shield gShield, creeper gCreeper, crit gCrit, cooldown gCooldown, door gDoor, switch gSwitch, chest gChest, path gPath, recipe gRecipe, mobseq gMobSeq, diff gDiff, logic gLogic, tower gTower, where gWhere (Karte + Orte), trade gTrade. Hilfen: `hrt()` (Herzen), `kKey()` (Tasten mit Aufräumen). Jedes Spiel gibt SOFORT eine Stopp-Funktion zurück (async nur intern, siehe gWhere/gWhereA). Rekord-Code hat 6 Bit für das Spiel → max. 64 Spiele.
+- Zeitung (paperView): Schlagzeile = Meldung mit der größten „Auffälligkeit“ (Erster ÷ Schnitt der anderen, log) × Zufall pro Woche (seed aus KW). Vorher war es immer die erste Liste („Tode“).
+- Map-Arts: `worldmap.map_arts()` aus `overrides.worldmap.art` ({server: [[x,z]]}, Admin-Feld `wmart`, Standard winter -1000 2000), rastet aufs Kartenraster ein (128er, Versatz −64). `draw_arts()` rendert die betroffenen Regionen in voller Auflösung, schneidet 128×128 aus → `docs/map/<server>/detail/art.X.Z.png`, Liste `art` in index.json (mit `sig` = Regionsgrößen, nur bei Änderung neu). Seite legt sie in mapView über die Kacheln.
+- Galerie: Filter nach Spieler (`GPL`), Namen aus dem Feld „by“ (`galBy()` trennt bei , & + / „und“), Knöpfe mit Anzahl, zusammen mit dem Server-Filter.
+
+## Aufteilung, Vollbild, Profil-Seite, Turnier 2027, Shop-Vorschau, Item-Bilder
+- **docs/games.js**: alle Minispiele (GAMES, g*-Funktionen, gMenu, gPlay, HS, cv, loop, CR/CI, …). index.html lädt sie erst in `games()` über `gamesJS()` (Version `GVER` erhöhen, wenn games.js sich ändert – wegen Cache). Spielnamen für Profil/Turnier stehen in index.html in `GNAME` (bei neuen Spielen dort ergänzen!).
+- Vollbild: `gFull()`/`gFullOff()` in games.js, CSS `#gm.gfs`; `show()` beendet es beim Seitenwechsel.
+- Profil als Seite: `#spieler/<server>/<name>` → `profilePage()`, Container `#pp`; `profile(p,dlg)` mit `PROFT` (Ziel-Element). Besucher-Einstellung `PREF.profPage` (aus = Fenster). Design-CSS gilt für `:is(dialog#d,#pp)`.
+- Turnier: `tourGame(mon,wi)` (index.html) und `tour_game()` (shop.py) – ab 4.1.2027 `TOUR_GAMES+TOUR_NEW` mit Faktor 11 (alle 28 der Reihe nach). Vorher wie bisher.
+- Shop: `shopPreview(me,item)` zeigt den eigenen Profilkopf mit dem Artikel.
+- Börse: `mkPic()` lädt `https://minecraft.wiki/images/Invicon_<Name>.png`, bei Fehler Emoji; Admin-Schalter `overrides.marketImages`.
+- fetch_stats.py: alte `maybe_map()` entfernt (Karte macht nur noch worldmap.py).

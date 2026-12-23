@@ -89,6 +89,16 @@ ALIAS = {  # alte IDs → neue IDs (damit schon Gekauftes erhalten bleibt)
 ITEM = {a[0]: {"id": a[0], "art": a[1], "name": a[2], "preis": a[3], "wert": a[4]} for a in ARTIKEL}
 
 TOUR_GAMES = ["redstone", "snake", "react", "aim", "catch", "flap", "stack", "bow", "fish", "cart", "mem", "note", "g2048", "hilo"]
+# Ab der ersten Woche 2027 (Mo 4.1.) sind auch die neuen Spiele dabei – gleiche Regel wie tourGame() in index.html
+TOUR_NEW = ["pixel", "shield", "crit", "cooldown", "door", "switch", "chest", "path", "recipe", "mobseq", "diff", "logic", "tower", "trade"]
+TOUR_FROM = date(2027, 1, 4)
+
+
+def tour_game(mon, wi):
+    if mon < TOUR_FROM:
+        return TOUR_GAMES[(wi * 7 + 3) % len(TOUR_GAMES)]
+    L = TOUR_GAMES + TOUR_NEW
+    return L[(wi * 11 + 3) % len(L)]
 REC_GAMES = ["redstone", "snake", "craftle", "whobuilt", "react", "aim", "catch", "flap", "statsguess", "stack", "bow", "fish",
              "cart", "mem", "note", "g2048", "hilo", "skin", "guess", "pixel", "shield", "creeper", "crit", "cooldown", "door", "switch", "chest", "path", "recipe", "mobseq", "diff", "logic", "tower", "where", "trade"]  # nur hinten anhängen, nie umsortieren
 REC_LOW = {"react", "mem"}
@@ -115,7 +125,7 @@ def _tour_winners(D, servers, today):
         mon = mon0 - timedelta(days=7 * w)
         ms = int(datetime(mon.year, mon.month, mon.day, tzinfo=timezone.utc).timestamp() * 1000)
         wi = round(ms / 604800000)
-        game = TOUR_GAMES[(wi * 7 + 3) % len(TOUR_GAMES)]
+        game = tour_game(mon, wi)
         d0 = (mon - date(2026, 1, 1)).days & 4095
         best = {}
         for u, g, sc, day in recs:

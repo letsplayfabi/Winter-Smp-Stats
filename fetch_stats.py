@@ -54,42 +54,6 @@ def level_name(sid):
 LAST_WORLD = {}
 
 
-def maybe_map(sv, sid, ov):
-    """Zeichnet die Weltkarte neu – alle 7 Tage (overrides.mapEvery) oder wenn im Admin angefordert."""
-    if not sid or (ov.get("worldmap") or {}).get("enabled") is False:
-        return
-    idx = jl(D / "map" / sv["key"] / "index.json", {})
-    cfg = ov.get("worldmap") or {}
-    last = idx.get("time", "")
-    every = float(cfg.get("every", 7))
-    due = not last or datetime.now(timezone.utc) - datetime.fromisoformat(last) > timedelta(days=every)
-    if cfg.get("request", "") > last:
-        due = True
-    if not due:
-        return
-    try:
-        import worldmap
-    except ImportError as e:
-        print("  Weltkarte übersprungen (Pillow fehlt?):", e)
-        return
-    world = LAST_WORLD.get(sid) or level_name(sid)
-    kids, rd = [], None
-    for cand in (f"{world}/region", f"{world}/dimensions/minecraft/overworld/region"):  # 26.x speichert Dimensionen evtl. anders
-        try:
-            k = (json.loads(remote(sid, f"info/{cand}")).get("data") or {}).get("children") or []
-        except Exception:
-            print(f"  Weltkarte: {cand} nicht vorhanden")
-            continue
-        if any(c["name"].endswith(".mca") for c in k):
-            kids, rd = k, cand
-            break
-    if not rd:
-        print("  Weltkarte: keine Region-Dateien gefunden")
-        return
-    print(f"{sv['name']}: zeichne Weltkarte aus {len(kids)} Region-Dateien …")
-    worldmap.build(D, lambda: [c["name"] for c in kids if c.get("size", 1) > 0], lambda n: remote(sid, f"data/{rd}/{n}"), sv["key"])
-
-
 def load(local, sid, worlds):
     dirs = [f"{w}/{sub}" for w in worlds for sub in ("players/stats", "stats")]  # players/stats ab 26.1
     if local:
