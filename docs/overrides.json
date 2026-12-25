@@ -501,7 +501,11 @@
   "wrapped": "auto",
   "plots": [],
   "tourPick": {
-    "2026-12-21": "trade"
+    "2026-12-21": "trade",
+    "2026-12-28": "hilo",
+    "2027-01-04": "redstone",
+    "2027-01-11": "statsguess",
+    "2027-01-18": "creeper"
   },
   "marketImages": true
 }
