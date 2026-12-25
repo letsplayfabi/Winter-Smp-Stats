@@ -178,19 +178,9 @@
       "server": "winter",
       "points": false,
       "values": {
-        "f7aa0c49-9af4-4f7c-901e-334ef4cf4c5f": 10.86,
+        "f7aa0c49-9af4-4f7c-901e-334ef4cf4c5f": 15.86,
         "0c95a02f-d9c7-4467-a71c-310e2b070c08": 15.05,
         "67968945-1afd-4ee6-989a-8c4889f73f9d": 5
-      }
-    },
-    {
-      "id": "c1795288605413",
-      "name": "Bingo (Sieg=3 Fertig=1)",
-      "unit": "",
-      "server": "winter",
-      "points": false,
-      "values": {
-        "f7aa0c49-9af4-4f7c-901e-334ef4cf4c5f": 3
       }
     },
     {
@@ -200,7 +190,9 @@
       "server": "winter",
       "points": false,
       "values": {
-        "f7aa0c49-9af4-4f7c-901e-334ef4cf4c5f": 1
+        "f7aa0c49-9af4-4f7c-901e-334ef4cf4c5f": 2,
+        "61a0350a-3e08-4c83-9d5a-559dd7ec3f00": 1,
+        "0c95a02f-d9c7-4467-a71c-310e2b070c08": 2
       }
     }
   ],
