@@ -1084,12 +1084,24 @@ function linkBtn(){let b=$("lnk");if(!b){b=el("button","",document.body,"lnk");b
   b.textContent=s?`🔗 ${s.name}${s.bal!=null&&s.bal>=0?" · ⭐ "+n(s.bal):""}`:"🔗 Verbinden";b.classList.toggle("on",!!s)}
 const hmacHex=async(key,msg)=>{const E=new TextEncoder(),k=await crypto.subtle.importKey("raw",E.encode(key),{name:"HMAC",hash:"SHA-256"},false,["sign"]);return[...new Uint8Array(await crypto.subtle.sign("HMAC",k,E.encode(msg)))].map(b=>b.toString(16).padStart(2,"0")).join("")};
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+// Wartet über EINE offene Verbindung (Server-Sent Events) auf eine passende Nachricht – schont das Anfragen-Limit von ntfy.sh
+// (60 Anfragen, dann nur 1 alle 5 s). Ohne EventSource: langsames Nachfragen als Notlösung.
+function ntfyWait(base,topics,since,test,ms,stop){return new Promise((ok,no)=>{let done=false,es=null,iv=null;const fin=(f,v)=>{if(done)return;done=true;clearTimeout(to);if(es)es.close();if(iv)clearInterval(iv);f(v)};
+  const to=setTimeout(()=>fin(no,new Error("timeout")),ms),seen=m=>{try{if(m.event&&m.event!=="message")return;const b=JSON.parse(m.message);if(test(b))fin(ok,b)}catch{}};
+  if(stop)stop.cancel=()=>fin(no,new Error("abgebrochen"));
+  const url=`${base}/${topics.join(",")}`;
+  if(window.EventSource){es=new EventSource(`${url}/sse?since=${since}`);es.onmessage=ev=>{try{seen(JSON.parse(ev.data))}catch{}}}
+  else iv=setInterval(async()=>{try{(await(await fetch(`${url}/json?poll=1&since=${since}`,{cache:"no-store"})).text()).split("\n").forEach(l=>{if(l.trim())seen(JSON.parse(l))})}catch{}},6000)})}
+async function ntfyPost(url,body){let last=null;for(let i=0;i<2;i++){try{const r=await fetch(url,{method:"POST",body});if(r.ok)return;
+      last=new Error(r.status===429?"ntfy.sh meldet: zu viele Anfragen – bitte 2–3 Minuten warten und dann nochmal versuchen.":`Der Nachrichtendienst antwortet mit Fehler ${r.status} – bitte gleich nochmal versuchen.`);if(r.status===429)break}
+    catch{last=new Error("Keine Verbindung zum Nachrichtendienst (ntfy.sh). Bitte kurz warten und nochmal versuchen – wenn es immer passiert: Werbeblocker oder Jugendschutz-Filter prüfen.")}
+    await sleep(2500)}throw last}
 async function webCmd(cmd,arg=""){const s=LINK();if(!s){linkOpen();throw new Error("Bitte zuerst verbinden.")}
-  const nn=Math.random().toString(36).slice(2,10),t=Date.now(),mac=await hmacHex(s.key,`${s.sid}|${nn}|${t}|${cmd}|${arg}`),base=`${s.server.replace(/\/+$/,"")}/${s.topic}`,since=Math.floor(t/1000)-5;
-  await fetch(base+"-c",{method:"POST",body:JSON.stringify({sid:s.sid,n:nn,t,cmd,arg,mac})});
-  for(let i=0;i<22;i++){await sleep(2000);try{const tx=await(await fetch(`${base}-r-${s.sid}/json?poll=1&since=${since}`,{cache:"no-store"})).text();
-    for(const l of tx.split("\n")){if(!l.trim())continue;const ev=JSON.parse(l);if(ev.event!=="message")continue;const m=JSON.parse(ev.message);if(m.n===nn){if(m.bal>=0){const s2=LINK();if(s2){s2.bal=m.bal;linkSave(s2)}}return m}}}catch{}}
-  throw new Error("Keine Antwort vom Server – ist er gerade online?")}
+  const nn=Math.random().toString(36).slice(2,10),t=Date.now(),mac=await hmacHex(s.key,`${s.sid}|${nn}|${t}|${cmd}|${arg}`),srv=s.server.replace(/\/+$/,""),since=Math.floor(t/1000)-5;
+  const wait=ntfyWait(srv,[`${s.topic}-r-${s.sid}`],since,m=>m.n===nn,35000);wait.catch(()=>{});
+  await ntfyPost(`${srv}/${s.topic}-c`,JSON.stringify({sid:s.sid,n:nn,t,cmd,arg,mac}));
+  try{const m=await wait;if(m.bal>=0){const s2=LINK();if(s2){s2.bal=m.bal;linkSave(s2)}}return m}
+  catch{throw new Error("Keine Antwort vom Server – läuft er gerade? (Kaufen auf der Seite geht nur, wenn der Server online ist.)")}}
 async function webDo(cmd,arg,btn){let old;if(btn){btn.disabled=true;old=btn.textContent;btn.textContent="⏳ …"}
   try{const r=await webCmd(cmd,arg);const L=r.lines||[];toast(L.join("\n")||"✔ Erledigt",/^✔/.test(L[0]||"✔"));return r}catch(e){toast(e.message,false)}finally{if(btn){btn.disabled=false;btn.textContent=old}}}
 async function linkOpen(){let dd=$("lnd");if(!dd){dd=el("dialog","",document.body);dd.id="lnd";el("div","",dd).id="lnc";dd.onclick=e=>{if(e.target===dd)dd.close()}}
@@ -1106,11 +1118,10 @@ async function linkOpen(){let dd=$("lnd");if(!dd){dd=el("dialog","",document.bod
   el("h2","🔗 Mit Minecraft verbinden",c).style.marginTop="0";el("p","Tippe im Spiel ein (auf Winter oder Chill):",c,"ex");
   const cb=el("div","",c,"lncode");el("code",`/verbinden ${code}`,cb);const cp=el("button","📋",cb);cp.title="Kopieren";cp.onclick=()=>{navigator.clipboard&&navigator.clipboard.writeText(`/verbinden ${code}`);toast("Kopiert!")};
   const st=el("p","⏳ Warte auf dich im Spiel …",c,"ex");el("p","Danach kannst du 3 Stunden lang hier auf der Seite kaufen, anlegen und Karten tauschen. Teile den Code mit niemandem.",c,"hmi");
-  const since=Math.floor(Date.now()/1000)-5,srv=C.server||"https://ntfy.sh";
-  for(let i=0;i<200&&!dd._stop;i++){await sleep(3000);for(const[k,tp]of Object.entries(C.topics)){try{const tx=await(await fetch(`${srv.replace(/\/+$/,"")}/${tp}-l-${code}/json?poll=1&since=${since}`,{cache:"no-store"})).text();
-    for(const l of tx.split("\n")){if(!l.trim())continue;const ev=JSON.parse(l);if(ev.event!=="message")continue;const m=JSON.parse(ev.message);if(!m.sid||!m.key)continue;
-      linkSave({sid:m.sid,key:m.key,u:m.u,name:m.name,exp:m.exp,srv:m.srv||k,topic:C.topics[m.srv||k]||tp,server:srv});PREF.me=m.u;try{localStorage.setItem("lbp",JSON.stringify(PREF))}catch{}
-      st.textContent=`✅ Verbunden als ${m.name}!`;toast(`✔ Verbunden als ${m.name}`);setTimeout(()=>{dd.close();show()},1200);return}}catch{}}}
+  const since=Math.floor(Date.now()/1000)-5,srv=(C.server||"https://ntfy.sh").replace(/\/+$/,""),keys=Object.keys(C.topics),stop={};dd.onclose=()=>{dd._stop=true;stop.cancel&&stop.cancel()};
+  try{const m=await ntfyWait(srv,keys.map(k=>`${C.topics[k]}-l-${code}`),since,b=>!!(b.sid&&b.key),10*6e4,stop);const k=m.srv||keys[0];
+    linkSave({sid:m.sid,key:m.key,u:m.u,name:m.name,exp:m.exp,srv:k,topic:C.topics[k],server:srv});PREF.me=m.u;try{localStorage.setItem("lbp",JSON.stringify(PREF))}catch{}
+    st.textContent=`✅ Verbunden als ${m.name}!`;toast(`✔ Verbunden als ${m.name}`);setTimeout(()=>{dd.close();show()},1200);return}catch{}
   if(!dd._stop)st.textContent="⌛ Zeit abgelaufen – öffne „Verbinden“ nochmal für einen neuen Code."}
 // ---------- 🎟️ Season-Pass (data/season.json) ----------
 let SEAP=null;const seasonLoad=()=>SEAP||(SEAP=fetch("data/season.json",{cache:"no-cache"}).then(r=>r.ok?r.json():null).catch(()=>{SEAP=null;return null}));

@@ -20,8 +20,8 @@ VERDIENEN = {
     "boss": 25,                 # Community-Boss besiegt: jeder, der Schaden gemacht hat
     "boss_top": [30, 20, 10],   # … plus extra für die meisten Schaden
     "boss_kill": 15,            # … plus extra für den letzten Treffer
-    "quest": [5, 10, 20],       # tägliche Quest leicht / mittel / schwer
-    "quest_alle": 10,           # alle 3 an einem Tag geschafft (dazu gibt's den Monats-Stempel im Spiel)
+    "quest": [1, 2, 3],         # tägliche Quest leicht / mittel / schwer
+    "quest_alle": 2,            # alle 3 an einem Tag geschafft (dazu gibt's den Monats-Stempel im Spiel) → höchstens 8 Punkte pro Tag
     "heft_voll": 50,            # Sammelheft voll (alle Stempel eines Monats) – dazu goldenes Sammelheft + Sonderkarte
 }
 STEMPEL_MAX = 30  # höchstens so viele Monats-Stempel pro Monat (und ein Tag darf fehlen: Feber 27, April 29 …)
@@ -51,7 +51,7 @@ SEASONS = {1: ("Frost-Season", "❄️", "#7dd3fc", "Frostbeißer", "Jänner-Cha
            11: ("Nebel-Season", "🌫️", "#a78bfa", "Nebelwanderer", "November-Champion"), 12: ("Weihnachts-Season", "🎄", "#ef4444", "Wichtelprofi", "Dezember-Champion")}
 # XP: Schlüssel-Anfang im Punkte-Kassenbuch → XP (Spielzeit extra: SEASON_XP_STUNDE pro Stunde)
 SEASON_XP = {"heftvoll:": 100, "day:": 15, "questall:": 40, "bingo:": 40, "serie:": 30, "tour:": 80, "boss:": 50, "bosstop:": 40, "bosskill:": 30, "som:": 100}
-SEASON_XP_QUEST = {5: 30, 10: 40, 20: 60}
+SEASON_XP_QUEST = [30, 40, 60]   # XP für leicht / mittel / schwer
 SEASON_XP_CHAL = {30: 80, 20: 50, 10: 30}
 SEASON_XP_STUNDE = 20
 SEASON_XP_BOSS_DABEI = 30
@@ -575,7 +575,10 @@ def _season(D, L, servers, today, earned, spent, bal, owned, cset, now):
             pre = k.split(":")[0] + ":"
             x = SEASON_XP.get(pre, 0)
             if pre == "quest:":
-                x = SEASON_XP_QUEST.get(e["p"], 30)
+                try:
+                    x = SEASON_XP_QUEST[int(k.split(":")[-1])]
+                except (ValueError, IndexError):
+                    x = 30
             elif pre == "chal:":
                 x = SEASON_XP_CHAL.get(e["p"], 20)
             if x:
