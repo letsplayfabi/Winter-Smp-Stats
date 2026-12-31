@@ -410,7 +410,7 @@
   "showStreaks": true,
   "showBestiary": true,
   "streakSeed": {},
-  "advent": "always",
+  "advent": "off",
   "showDash": true,
   "showRecords": true,
   "showTour": true,
@@ -430,6 +430,19 @@
         "🗺️ /ort Name speichert deinen Standort auf der Karte · 👀 /seen Name zeigt, wann jemand online war"
       ],
       "id": "2026-11-28-mx0pw0hd"
+    },
+    {
+      "title": "🎆 Das Jänner-Update",
+      "items": [
+        "🃏 Sammelkarten: Jeder Spieler ist eine Karte – Bronze, Silber, Gold, Holo und ✨ Glitzer. Packs mit /kaufen pack, öffnen hier unter „🃏 Karten“. Tauschen, verschenken und ⚔️ Duelle um Punkte.",
+        "📅 Monatskarten: Jeden Monatsersten bekommt jeder seine eigene Karte mit den Werten aus dem Vormonat.",
+        "👹 Community-Boss: Jede Woche ein neuer Boss mit Lebensleiste im Spiel. Wird er nicht getroffen, heilt er sich. Top 3 bekommen Medaillen, alle anderen eine Urkunde.",
+        "📜 Tages-Quests: 3 Aufgaben pro Tag (/quests) – alle geschafft = Monats-Stempel fürs Sammelheft.",
+        "🎟️ Season-Pass: Jeden Monat 30 Stufen mit Packs, Titeln und dem Champion-Titel.",
+        "🔗 Verbinden: Unten rechts auf „Verbinden“ tippen, im Spiel /verbinden CODE – dann hier kaufen, tauschen und abstimmen.",
+        "🧍 3D-Skin im Profil · ❓ Alle Befehle unter „Befehle“ · 🗓️ Monatswertung in der Rangliste"
+      ],
+      "id": "2026-12-31-mybvf2j0"
     }
   ],
   "polls": [],
