@@ -151,6 +151,18 @@
       "dir": "max",
       "value": 10000,
       "server": "all"
+    },
+    {
+      "id": "a1798743077618",
+      "icon": "🏆",
+      "title": "Leo Chill Zeit",
+      "desc": "",
+      "type": "threshold",
+      "metric": "playtime",
+      "dir": "max",
+      "value": 15565,
+      "server": "winter",
+      "announce": true
     }
   ],
   "notify": {
