@@ -244,6 +244,31 @@ def main():
         if not first:
             lines.append(f"🎬 **Euer Jahresrückblick {vnow.year} ist da!** Wie viele Stunden habt ihr gespielt, was war euer Lieblingsmob und wie seid ihr am öftesten gestorben? Schaut nach: {site}#wrapped")
 
+    # 👹 Community-Boss: neuer Boss (montags) und besiegt
+    bos = st.setdefault("boss", {})
+    for sv in servers:
+        b = jl(D / "data" / sv["key"] / "boss.json", {})
+        if not b.get("week") or cfg.get("boss") is False:
+            continue
+        k = f"{sv['key']}:{b['week']}"
+        if bos.get(k + ":new") is None:
+            bos[k + ":new"] = 1
+            if not first:
+                embeds.append({"title": f"{b.get('emoji', '👹')} Neuer Community-Boss: {b.get('name', 'Boss')}", "url": site + "#" + sv["key"], "color": 0xE53935,
+                               "description": f"Auf **{sv['name']}** ist ein Boss mit **{b.get('hp', 0):,} HP** aufgetaucht!".replace(",", ".")
+                               + " Jeder Schlag gegen Mobs bis Sonntag zieht ihm Leben ab. Schafft ihr ihn, bekommt jeder, der mitgeholfen hat, Punkte."})
+        if b.get("defeated") and bos.get(k + ":dead") is None:
+            bos[k + ":dead"] = 1
+            if not first:
+                nm = b.get("names") or {}
+                top = sorted((b.get("dmg") or {}).items(), key=lambda x: -x[1])[:3]
+                desc = f"Der Server hat den **{b.get('name', 'Boss')}** auf **{sv['name']}** besiegt! 🎉"
+                if b.get("killer") and nm.get(b["killer"]):
+                    desc += f"\nLetzter Treffer: **{nm[b['killer']]}** 🗡️"
+                if top:
+                    desc += "\n\n" + "\n".join(f"{['🥇', '🥈', '🥉'][i]} {nm.get(u, '?')} – {v:,} Schaden".replace(",", ".") for i, (u, v) in enumerate(top))
+                embeds.append({"title": f"☠️ {b.get('emoji', '')} {b.get('name', 'Boss')} besiegt!", "url": site + "#" + sv["key"], "color": 0x52E585, "description": desc})
+
     # Bingo-Gewinner und Serien-Meilensteine
     bs, ss = st.setdefault("bingo", {}), st.setdefault("streak", {})
     for sv in jl(D / "servers.json", []):

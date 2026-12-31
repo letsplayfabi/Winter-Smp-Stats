@@ -146,3 +146,62 @@ Sprache: Antworte immer auf Deutsch. Der Besitzer ist kein Profi-Entwickler – 
 ## Punkte-Verlauf und Spiel der Woche wählen
 - shop.py `_pointlog()` schreibt `docs/data/pointlog.json` = {uuid: [[Zeit, ±Punkte, Text], …]} (max. 300, aus points.json earned + ok spent). Die Seite lädt die Datei erst beim Klick auf „📈 Punkte-Verlauf“ (Profil-Punktebox und „Mein Konto“ im Shop): `ptHistBtn`/`ptHist`.
 - Spiel der Woche: `overrides.tourPick = {"<Montag ISO>": "<Spiel-Key>"}`, Admin-Reiter „🏆 Turnier“ (`tpRender`, `TPICK`, 5 Wochen). Wird in `tourWeek()` (index.html) und `tour_game(mon, wi, pick)` (shop.py, Siegerwertung) zuerst geprüft; nur Keys aus REC_GAMES gelten.
+
+## 🃏 Sammelkarten
+- shop.py `card_set()`: jeder sichtbare Spieler ≥ 1 h = Karte; 6 Werte 40–99 (KMP Kampf, ABB Abbau, ERK Erkunden, AUS Ausdauer, SCH Schätze, ÜBL Überleben; bester = 99, Exponent 0,6), OVR, Spielstil `pos`, Seltenheit nach Platz (10 % Holo, bis 35 % Gold, bis 65 % Silber, Rest Bronze).
+- Packs = Shop-Artikel mit Art `pack` (`pack`, `pack_gold`), mehrfach kaufbar, landen nicht in `owned`; Ergebnis in `spent[bid]["cards"]` (deterministisch per `draw_pack(seed=bid)`). Kartenschlüssel = UUID, Glitzer = UUID + `*`.
+- Jeder bekommt die eigene Karte geschenkt (`points.json` → `cardstart`). Tausch/Verkauf: Mod schreibt moddata `cards` [{id,u,t,act:"gib"|"verkauf",card,to}], shop.py prüft und bucht in `points.json` → `cardmoves`; Verkauf nur Doppelte (`KARTE_VERKAUF`, Glitzer ×2).
+- Ausgabe `docs/data/cards.json` {set, own, packs (letzte 15 pro Spieler), feed, sell, seen}. Seite: Reiter `#karten` (`cardsView` nutzt den Container `#sh`), `cardEl`, `packOpen` (localStorage `cardsOpen`), `cardOf` im Profil. Schalter `overrides.showCards`.
+- Mod: `/karte`, `/karte gib <Spieler> <Karte>`, `/karte verkaufen <Karte>` (Glitzer: Wort „glitzer“), lädt `data/cards.json`; `myCards()` zieht noch nicht verbuchte Aktionen (t > seen) ab.
+
+## 👹 Community-Boss
+- fetch_stats.py `boss()` → `docs/data/<server>/boss.json` {week, key, name, emoji, hp, base (damage-Stand am Wochenstart), dmg, total, defeated, killer, names, history (12)}. Schaden = Stat `damage` (damage_dealt / 10). HP automatisch = Schnitt der letzten 4 Wochen × 1,15 (erste Woche: letzte 7 Tage × 1,1), mind. 1000. Admin: `overrides.boss.hp[week][server]`, `.pick[week][server]`, `showBoss`.
+- shop.py: besiegt → `boss` für jeden mit Schaden, `boss_top` Top 3, `boss_kill` letzter Treffer (Schlüssel boss:/bosstop:/bosskill:).
+- notify.py: „Neuer Boss“ und „besiegt“ (Schalter notify.boss). Seite: `bossBox` (Box `#boss`, Treffer-Animation über localStorage `boss:<srv>:<week>`).
+- Mod: Bossleiste oben (Config `bossBar`, alle 5 s, live aus der Statistik der Online-Spieler: max(dmg, live − base)), Chat-Meldung beim Sieg, `/boss`. Compat: bossCreate/bossSync/bossHide/damageDealt/online/playerNameOf.
+
+
+## 🔗 Seite verbinden (Jänner-Update 2027)
+- Ablauf: Seite zeigt Code → im Spiel `/verbinden CODE` → Mod erzeugt Sitzung (sid + Schlüssel, 3 h, `config/livestats-sessions.json`) und schickt sie an ntfy-Kanal `<topic>-l-<CODE>` → Seite speichert sie (localStorage `lslink`).
+- Befehle von der Seite: POST an `<topic>-c` {sid,n,t,cmd,arg,mac}; mac = HMAC-SHA256(Schlüssel, "sid|n|t|cmd|arg") (WebCrypto ↔ javax.crypto). Mod (`linkPoll`, alle 10 s, nur wenn Sitzungen da sind) prüft Signatur, Zeit (±5 min), Nonce, Whitelist `WEB_CMDS`, führt `command()` im Server-Thread aus und antwortet an `<topic>-r-<sid>` {n, lines, bal}.
+- Kanalnamen in `docs/data/link.json` (fetch_stats.py erzeugt sie einmal zufällig), Dienst-Adresse `overrides.linkServer` (Standard https://ntfy.sh), Mod-Config `linkServer`, `webLink`. Seite: `linkOpen`, `webCmd`, `webDo`, `toast`, Knopf `#lnk` unten rechts.
+
+## 🃏 Karten-Versionen
+- Schlüssel jetzt `UUID|b|s|g|h` (+ `*` = Glitzer); alte Schlüssel ohne `|` = Bronze (`card_key`, JS `ckey`, Java `normKey`). Werte-Bonus `KARTE_BONUS`, Ziehchancen `PACK_GEWICHT`, Verkauf `KARTE_VERKAUF` (alles in cards.json mitgeschickt). Karten-Objekt hat `mc` = Minecraft-Name.
+
+## 👹 Eigene Bosse, Regeneration, Medaillen
+- `BOSSE` in fetch_stats.py: (key, Name, Emoji, Regeneration nach h, % pro h); die ersten `BOSS_ROT` rotieren. Pixelbilder in index.html `BOSSART` (12×12). boss.json: `raw` (echter Schaden), `heal`, `total` = raw − heal, `healing`, `last_hit`, `regen`.
+- shop.py `_boss_loot`: Medaillen (Top 3, gold/iron/copper_nugget mit Glanz) + Teilnahme-Urkunde (paper) → `rewards`; dauerhaft in points.json `medals` → `docs/data/medals.json` (Vitrine im Profil `medalsOf`).
+
+## 🎁 Item-Belohnungen
+- `docs/data/rewards.json` {items:[{id,u,srv,item,name,lore,glint,day}]} (45 Tage). Mod `rewardTick` (30 s) gibt sie Online-Spielern auf dem passenden Server (`srv`), merkt sich `config/livestats-rewards.json`. Neue Item-IDs müssen in beiden `Compat.item()` stehen.
+
+## 📜 Tägliche Quests
+- quests.py `POOL` (Statistik-Quelle, Teiler, Mengen leicht/mittel/schwer), `for_day(Tag)` wählt 3. fetch_stats.py `quests()` → `data/<server>/quests.json` {day,q,base,done,prog,hist(40 Tage)}.
+- shop.py `_quest_rewards`: Punkte pro Quest, Bonus für alle 3 + Monats-Stempel (`MONAT`-Item, max. 30) + Sammelheft (bundle) als Item-Belohnung.
+- Mod: `/quests` und `questTick` (2 min) lesen live `<welt>/stats/<uuid>.json` nach `Compat.saveAll`.
+
+## 🎟️ Season-Pass
+- shop.py `_season`: Monat = Season (ab 2027-01), XP aus points.json-Schlüsseln (`SEASON_XP`…) + Spielzeit (months.json) + Boss-Teilnahme; 30 Stufen à 150 XP; `season_reward()`; Season-Artikel (`season_items`, `buy: false`, Rahmen-Wert `s01`–`s12` = FRAMES in index.html). → `docs/data/season.json`. Seite `#season` (`seasonView`), Profil-Chip `seasonOf`. Mod `/season`.
+
+## 📬 Wochenbericht / 📊 Statistik
+- weekly_dm.py (montags ab 9 Uhr, Bot-Token `DISCORD_BOT_TOKEN`, IDs aus moddata `discord` via `/discord <ID>`), Bild mit Pillow (nutzt recap.py). Test: Workflow „Discord-Test“.
+- Mod `/statistik [Name]` aus stats.json, cards.json, season.json, medals.json.
+
+## Abstimmen/Rekorde auf der Seite, Boss-/Sammler-Karten, Tausch, Duelle
+- `WEB_CMDS` (Mod) zusätzlich: rekord, vote, sdm, wette, like. Seite: `recBox(res,k,score,nb)` trägt neue Bestwerte automatisch ein (overrides.autoRec=false schaltet ab), Knöpfe in pollBox/somBox/Wetten/Galerie, wenn verbunden.
+- Sonderkarten (`special_cards()` in shop.py → cards.json `special`): `boss-<key>|x` (für jeden, der beim besiegten Boss Schaden gemacht hat, Platz 1 = Glitzer; aus points.json `medals`) und `heft-JJJJMM|x` (volles Sammelheft). Vergabe über points.json `cardgrant`; erscheinen auf der Seite wie ein Pack zum Aufdecken (item boss/heft).
+- Volles Sammelheft: `heft_cap(Monat)` = min(30, Tage − 1). Voll → `heftvoll:` Punkte, goldenes Sammelheft (yellow_bundle) als Item, Sammler-Karte.
+- Tausch: moddata `trades` [{id,n,u,name,to,toName,give,want,t,st open|done|ab|zurück}] – annehmen erzeugt zwei `cards`-Aktionen (gib). Nur auf dem Server, auf dem das Angebot liegt.
+- Duelle: moddata `duels` [{…,card,stake,st,card2,stat,va,vb,win,td}]. Mod würfelt den Wert (Hash aus id+Annehmer), Glitzer +1. shop.py bucht nur Verlierer → Gewinner (`duel:` spent, `duelwin:` earned), ungültig, wenn der Verlierer zu wenig hat. Offene Herausforderungen sind in `balance()` reserviert. `DUELL_MAX` = 100.
+- `myCards()` zählt jetzt auch noch nicht verbuchte eingehende Karten.
+
+## 🧍 3D-Skin, ❓ Befehls-Hilfe, Season-Looks
+- 3D-Skin: `skin3d(pb,p,auto)` in index.html, Bibliothek skinview3d 3.4.2 von jsDelivr (`SV3D_URL`), lädt erst im Profil (Profil-Seite automatisch, Fenster/„Daten sparen“ per Knopf; Besucher-Einstellung `PREF.skin3d`, Admin `overrides.skin3d`). Skin aus `skins/<hash>.png` (gleiche Herkunft, nötig für WebGL), sonst mc-heads. `sv3Stop()` räumt beim Seitenwechsel auf, IntersectionObserver pausiert außerhalb des Bildschirms.
+- Befehls-Hilfe: Seite `#befehle` (`helpView`, Daten in `HCATS`/`HCMD`) – bei neuen Mod-Befehlen dort UND in `/hilfe` (Mod, command()) eintragen!
+- Season-Look: `season()` wählt nach Datum (Ostern berechnet `easter()`), `deco()` zeichnet: winter, xmas, newyear (Feuerwerk + Countdown-Pille `.nyb`, um Mitternacht viel mehr Raketen), valentin, ostern, fruehling, sommer, herbst, halloween. Admin-Auswahl `overrides.deco`.
+
+## 📅 Monatskarten und Monatswertung
+- shop.py `month_cards()`: am ersten Lauf eines Monats (ab 2027-01) für jeden, der im Vormonat ≥ `MONATSKARTE_MIN` Minuten gespielt hat (alle Server zusammen), eine Karte `m<JJJJMM>-<uuid>|x` (kind „monat“, pid, mname, basis, color, emoji). Werte aus `_month_stats()` = snapshots.json (Stand vor dem Vormonat → Stand vor dem Monatsersten); fehlt der Anfangsstand: letzte Woche. Eingefroren in points.json `monthcards`; jeder bekommt seine eigene über `cardgrant` (item „monat“ → Aufdecken auf der Seite). In Packs des laufenden Monats: `MONATSKARTE_CHANCE` (8 %).
+- Mod: Monatskarten mit „monat“ oder Monatsnamen ansprechen (`monthWord`, `findMonthCard`), z. B. /karte gib Trosser fabi monat.
+- Rangliste: Zeitraum-Knöpfe „Dieser Monat“ / „Letzter Monat“ (`monthView`, aus snapshots.json).

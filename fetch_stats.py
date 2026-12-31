@@ -6,6 +6,7 @@ from datetime import date, datetime, timezone, timedelta
 from pathlib import Path
 
 import challenges as CH
+import quests as QU
 
 API = "https://api.exaroton.com/v1"
 D = Path("docs")
@@ -155,6 +156,30 @@ def save_moddata():
             return r
         out["gifts"] = [g for g in lst("gifts", {"to": str, "amt": int, "from": lambda v: re.sub(r"[^A-Za-z0-9_]", "", str(v))[:16]}) if uu.match(g["to"])]
         out["bets"] = [b for b in lst("bets", {"srv": str, "week": str, "on": str, "amt": int}) if uu.match(b["on"]) and re.fullmatch(r"\d{4}-W\d{2}", b["week"])]
+        ck = re.compile(r"^([0-9a-f-]{32,36}|(boss|heft)-[a-z0-9]{1,20})\|[bsghx]\*?$")
+        out["cards"] = [c for c in lst("cards", {"act": str, "card": lambda v: re.sub(r"[^0-9a-z*|-]", "", str(v))[:48], "to": lambda v: str(v or "")})
+                        if c["act"] in ("gib", "verkauf") and (ck.match(c["card"]) or uu.match(c["card"].rstrip("*").split("|")[0])) and (c["act"] == "verkauf" or uu.match(c["to"]))]
+        nm16 = lambda v: re.sub(r"[^A-Za-z0-9_]", "", str(v))[:16]
+        ckey = lambda v: (lambda x: x if ck.match(x) else "")(re.sub(r"[^0-9a-z*|-]", "", str(v))[:48])
+        out["trades"] = [t for t in lst("trades", {"n": str, "name": nm16, "to": str, "toName": nm16, "give": ckey, "want": ckey, "st": str}, 300)
+                         if uu.match(t["to"]) and t["give"] and t["want"] and t["st"] in ("open", "done", "ab", "zurück")]
+        out["duels"] = []
+        for x in (m.get("duels") or [])[-300:]:
+            try:
+                d = {"id": re.sub(r"[^A-Za-z0-9]", "", str(x["id"]))[:40], "n": str(x["n"])[:8], "u": x["u"], "name": nm16(x.get("name", "")), "to": x["to"],
+                     "toName": nm16(x.get("toName", "")), "card": ckey(x["card"]), "stake": max(1, min(1000, int(x["stake"]))), "t": int(x["t"]), "st": str(x["st"])}
+                if not (uu.match(str(d["u"])) and uu.match(str(d["to"])) and d["card"] and d["st"] in ("open", "done", "ab", "zurück")):
+                    continue
+                if x.get("td"):
+                    d["td"] = int(x["td"])
+                if d["st"] == "done":
+                    d.update(card2=ckey(x["card2"]), stat=int(x["stat"]) % 6, va=int(x["va"]), vb=int(x["vb"]), win=str(x["win"]))
+                    if d["win"] not in (d["u"], d["to"]) or not d["card2"]:
+                        continue
+                out["duels"].append(d)
+            except (KeyError, ValueError, TypeError):
+                continue
+        out["discord"] = {u: str(v) for u, v in (m.get("discord") or {}).items() if uu.match(u) and re.fullmatch(r"\d{15,21}|", str(v))}
         out["som"] = {mo: {v: t for v, t in V.items() if uu.match(v) and uu.match(str(t))} for mo, V in (m.get("som") or {}).items() if re.fullmatch(r"\d{4}-\d{2}", mo) and isinstance(V, dict)}
         out["likes"] = {gid: [u for u in L if uu.match(str(u))][:500] for gid, L in (m.get("likes") or {}).items() if re.fullmatch(r"[A-Za-z0-9]{1,40}", gid) and isinstance(L, list)}
         out["equip"] = {u: {k2: v2 for k2, v2 in (e or {}).items() if k2 in ("title", "color", "frame", "fx", "theme") and (v2 is None or re.fullmatch(r"[a-z0-9_]{1,30}", str(v2)))}
@@ -474,6 +499,112 @@ def challenge(out, players, ov):
             "ranking": st["ranking"], "last": hist[-1] if hist else None}
 
 
+# 👹 Community-Boss: (Schlüssel, Name, Emoji, Regeneration ab … Stunden ohne Treffer, Heilung in % der Lebenspunkte pro Stunde)
+# Die ersten fünf sind eigene Bosse und kommen der Reihe nach dran; die anderen kann man im Admin auswählen.
+BOSSE = [("frost", "Glacius, der Frostkönig", "❄️", 3, 3.0), ("schatten", "Umbra, die Schattenspinne", "🕷️", 2, 2.0),
+         ("golem", "Der Gaffel-Golem", "🗿", 4, 5.0), ("lava", "Magmor, der Lavaschlund", "🌋", 3, 4.0),
+         ("sturm", "Zephyra, die Sturmhexe", "🌪️", 1, 1.5),
+         ("wither", "Wither", "💀", 3, 3.0), ("drache", "Enderdrache", "🐉", 3, 3.0), ("warden", "Warden", "👁️", 3, 3.0)]
+BOSS_ROT = 5
+
+
+def boss(out, players, ov):
+    """Community-Boss der Woche: jeder Schaden, den Spieler seit Montag 0:00 (Wiener Zeit) austeilen, zieht ihm Leben ab.
+    Leben automatisch = Durchschnitt der letzten Wochen × 1,15 (soll knapp zu schaffen sein); im Admin änderbar."""
+    cfg = ov.get("boss") or {}
+    if cfg.get("enabled") is False:
+        return None
+    today = vienna_now().date()
+    wk, start = week_id(today), today - timedelta(days=today.weekday())
+    bp = out / "boss.json"
+    st = jl(bp, {})
+    cur = {p["uuid"]: p.get("damage", 0) for p in players}
+    names = {p["uuid"]: p["name"] for p in players}
+    hp_set = ((cfg.get("hp") or {}).get(wk) or {}).get(out.name)    # im Admin: {"2026-W52": {"winter": 20000}}
+    pick = ((cfg.get("pick") or {}).get(wk) or {}).get(out.name)
+    hist = st.get("history") or []
+    if st.get("week") != wk:
+        if st.get("week"):
+            hist = (hist + [{k: st.get(k) for k in ("week", "start", "key", "name", "emoji", "hp", "total", "dmg", "defeated", "killer", "names")}])[-12:]
+            print(f"  Boss-Woche {st['week']} beendet")
+        prev = [h["total"] for h in hist[-4:] if h.get("total")]
+        if prev:
+            est = sum(prev) / len(prev) * 1.15
+        else:  # erste Woche: Schaden der letzten 7 Tage aus den Tages-Ständen
+            snaps = jl(out / "snapshots.json", {})
+            old = [d for d in sorted(snaps) if d <= (today - timedelta(days=7)).isoformat()]
+            a = snaps[old[-1]] if old else (snaps[sorted(snaps)[0]] if snaps else {})
+            est = sum(max(0, v - (a.get(u) or {}).get("damage", v)) for u, v in cur.items()) * 1.1
+        b = next((x for x in BOSSE if x[0] == pick), None) or BOSSE[int(wk[-2:]) % BOSS_ROT]
+        st = {"week": wk, "start": start.isoformat(), "end": (start + timedelta(days=6)).isoformat(), "key": b[0], "name": b[1], "emoji": b[2],
+              "regen": [b[3], b[4]], "hp": max(1000, int(round(est / 500.0)) * 500), "base": dict(cur), "history": hist}
+        print(f"  Neuer Boss {wk}: {b[1]} mit {st['hp']} HP")
+    if pick and pick != st.get("key"):
+        b = next((x for x in BOSSE if x[0] == pick), None)
+        if b:
+            st.update(key=b[0], name=b[1], emoji=b[2], regen=[b[3], b[4]])
+    if hp_set:
+        st["hp"] = max(100, int(hp_set))
+    base = st.setdefault("base", {})
+    for u in cur:
+        base.setdefault(u, cur[u])  # neu dabei: zählt ab jetzt
+    old_dmg = st.get("dmg") or {}
+    dmg = {u: max(0, round(cur[u] - base[u])) for u in cur}
+    dmg = {u: v for u, v in dmg.items() if v > 0}
+    raw = sum(dmg.values())
+    # 🩹 Regeneration: bekommt der Boss eine Weile keinen Schaden, heilt er sich langsam (nie über volles Leben)
+    now = datetime.now(timezone.utc)
+    if raw > st.get("raw", 0) or not st.get("last_hit"):
+        st["last_hit"] = now.isoformat(timespec="minutes")
+    after_h, pct = st.get("regen") or [3, 3.0]
+    heal = st.get("heal", 0)
+    regen_from = datetime.fromisoformat(st["last_hit"]) + timedelta(hours=after_h)
+    if not st.get("defeated") and now > regen_from:
+        t0 = max(regen_from, datetime.fromisoformat(st.get("heal_t", st["last_hit"])))
+        heal = min(raw, heal + round(st["hp"] * pct / 100 * (now - t0).total_seconds() / 3600))
+        st["heal_t"] = now.isoformat(timespec="minutes")
+    healing = not st.get("defeated") and now > regen_from and raw > heal
+    st.update(raw=raw, heal=heal, healing=healing)
+    total = max(0, raw - heal)
+    if not st.get("defeated") and total >= st["hp"] and dmg:
+        st["defeated"] = datetime.now(timezone.utc).isoformat(timespec="minutes")
+        st["killer"] = max(dmg, key=lambda u: dmg[u] - old_dmg.get(u, 0))  # wer seit dem letzten Stand am meisten getroffen hat
+        print(f"  Boss {st['name']} besiegt!")
+    st.update(dmg=dmg, total=total, names={u: names[u] for u in dmg if u in names})
+    bp.write_text(json.dumps(st, ensure_ascii=False, separators=(",", ":")))
+    return st
+
+
+def quests(out, files, players):
+    """📜 Tägliche Quests: Fortschritt = Statistik jetzt − Stand beim ersten Lauf des Tages (Wiener Zeit). Verlauf 40 Tage."""
+    today = vienna_now().date().isoformat()
+    qp = out / "quests.json"
+    st = jl(qp, {})
+    hist = st.get("hist") or {}
+    if st.get("day") != today:
+        if st.get("day"):
+            hist[st["day"]] = st.get("done") or {}
+        st = {"day": today, "q": QU.for_day(today), "base": {}, "done": {}}
+    for d in sorted(hist)[:-40]:
+        del hist[d]
+    names = {p["uuid"]: p["name"] for p in players}
+    prog = {}
+    for u, raw in files.items():
+        cur = [QU.value(raw, q) for q in st["q"]]
+        b = st["base"].setdefault(u, cur)
+        pr = [round(max(0, c - x), 2) for c, x in zip(cur, b)]
+        d = st["done"].setdefault(u, [False] * len(st["q"]))
+        for i, q in enumerate(st["q"]):
+            if pr[i] >= q["n"] and not d[i]:
+                d[i] = True
+                print(f"  Quest geschafft: {names.get(u, u[:8])} – {q['label']}")
+        if any(pr):
+            prog[u] = pr
+    st["done"] = {u: d for u, d in st["done"].items() if any(d)}
+    st.update(prog=prog, hist=hist, names={u: names[u] for u in set(prog) | set(st["done"]) if u in names})
+    qp.write_text(json.dumps(st, ensure_ascii=False, separators=(",", ":")))
+
+
 def summarize(uuid, raw, name):
     s = raw.get("stats", {})
     c, m, k, u, kb = (s.get(x, {}) for x in ("minecraft:custom", "minecraft:mined", "minecraft:killed", "minecraft:used", "minecraft:killed_by"))
@@ -587,6 +718,15 @@ def process(sv, local, first):
     except Exception as e:
         print("Wochen-Challenge nicht berechnet:", e)
         chal = None
+    try:
+        boss(out, players, ov)
+    except Exception as e:
+        print("Boss nicht berechnet:", e)
+    if ov.get("showQuests") is not False:
+        try:
+            quests(out, files, players)
+        except Exception as e:
+            print("Quests nicht berechnet:", e)
     (out / "stats.json").write_text(json.dumps(
         {"updated": datetime.now(timezone.utc).isoformat(timespec="minutes"), "players": players, "status": status, "challenge": chal, **extra},
         ensure_ascii=False, indent=1))
@@ -607,6 +747,14 @@ def main():
             failed.append(sv["name"])
     ok = [{"key": s["key"], "name": s["name"], "extra": s.get("extra", []), "hide": s.get("hide", [])} for s in servers if (D / "data" / s["key"] / "stats.json").exists()]
     (D / "servers.json").write_text(json.dumps(ok, ensure_ascii=False))
+    # 🔗 Kanalnamen für „Seite verbinden“ (ntfy.sh) – einmal zufällig erzeugt, danach fest
+    lp = D / "data" / "link.json"
+    link = jl(lp, {})
+    tp = link.setdefault("topics", {})
+    for s2 in servers:
+        tp.setdefault(s2["key"], "lsmc-" + os.urandom(9).hex())
+    link["server"] = jl(D / "overrides.json", {}).get("linkServer") or "https://ntfy.sh"
+    lp.write_text(json.dumps(link))
     # Minispiel-Rekorde: bester Wert pro Spieler (über alle Server) ins Profil, für Erfolge
     try:
         best = {}

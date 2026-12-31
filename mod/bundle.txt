@@ -33,6 +33,8 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Queue;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
@@ -85,6 +87,9 @@ public class LiveStats implements ModInitializer {
         boolean advent = true;
         String siteUrl = "";   // leer = automatisch aus githubRepo (https://name.github.io/Repo/)
         String serverKey = ""; // leer = automatisch über serverName (z. B. "winter" oder "chill")
+        boolean bossBar = true; // Lebensleiste des Community-Bosses oben am Bildschirm
+        boolean webLink = true; // /verbinden: auf der Seite kaufen/anlegen/tauschen (3 Stunden)
+        String linkServer = "https://ntfy.sh"; // Nachrichten-Dienst zwischen Seite und Server
     }
 
     @Override
@@ -132,14 +137,20 @@ public class LiveStats implements ModInitializer {
             EX.scheduleWithFixedDelay(LiveStats::loadSite, 5, 120, TimeUnit.SECONDS);
         }
         EX.scheduleWithFixedDelay(LiveStats::tick, 2, 2, TimeUnit.SECONDS);
+        if (cfg.commands) {
+            EX.scheduleWithFixedDelay(LiveStats::bossTick, 20, 5, TimeUnit.SECONDS);
+            EX.scheduleWithFixedDelay(LiveStats::linkPoll, 15, 10, TimeUnit.SECONDS); // nur wenn jemand verbunden ist; 10 s schont das ntfy.sh-Limit
+            EX.scheduleWithFixedDelay(LiveStats::rewardTick, 30, 30, TimeUnit.SECONDS);
+            EX.scheduleWithFixedDelay(LiveStats::questTick, 60, 120, TimeUnit.SECONDS);
+        }
         EX.scheduleWithFixedDelay(LiveStats::periodic, 60, 60, TimeUnit.SECONDS);
         LOG.info("LiveStats geladen (Discord: {}, Seiten-Aktualisierung: {})",
                 cfg.discordWebhook.isBlank() ? "aus" : "an", cfg.githubToken.isBlank() ? "aus" : "an");
     }
 
     // ---------- Befehle im Spiel ----------
-    static final String[] COMMANDS = {"bingo", "challenge", "serie", "advent", "seite", "rekord", "vote", "ort", "seen", "banner", "punkte", "shop", "kaufen", "titel", "farbe", "rahmen", "effekt", "design", "wette", "schenken", "like", "sdm", "verkaufen", "boerse", "suche", "liefern"};
-    static volatile JsonObject siteStats, siteAdvent, siteOv, siteShop, siteGallery;
+    static final String[] COMMANDS = {"bingo", "challenge", "serie", "advent", "seite", "rekord", "vote", "ort", "seen", "banner", "punkte", "shop", "kaufen", "titel", "farbe", "rahmen", "effekt", "design", "wette", "schenken", "like", "sdm", "verkaufen", "boerse", "suche", "liefern", "karte", "boss", "verbinden", "quests", "statistik", "season", "discord", "hilfe"};
+    static volatile JsonObject siteStats, siteAdvent, siteOv, siteShop, siteGallery, siteCards, siteBoss;
     static volatile String siteKey;
     static final Path CLAIMS = FabricLoader.getInstance().getConfigDir().resolve("livestats-advent.json");
     static final ZoneId VIENNA = ZoneId.of("Europe/Vienna");
@@ -196,6 +207,25 @@ public class LiveStats implements ModInitializer {
                 siteOv = JsonParser.parseString(httpGet(base + "overrides.json")).getAsJsonObject();
             } catch (Exception ignored) {
             }
+            try {
+                siteCards = JsonParser.parseString(httpGet(base + "data/cards.json")).getAsJsonObject();
+            } catch (Exception ignored) {
+            }
+            try {
+                siteBoss = JsonParser.parseString(httpGet(base + "data/" + siteKey + "/boss.json")).getAsJsonObject();
+            } catch (Exception ignored) {
+            }
+            try {
+                siteQuests = JsonParser.parseString(httpGet(base + "data/" + siteKey + "/quests.json")).getAsJsonObject();
+            } catch (Exception ignored) {
+            }
+            for (String[] f : new String[][]{{"link", "data/link.json"}, {"rewards", "data/rewards.json"}, {"season", "data/season.json"}, {"medals", "data/medals.json"}}) {
+                try {
+                    JsonObject o = JsonParser.parseString(httpGet(base + f[1])).getAsJsonObject();
+                    switch (f[0]) { case "link" -> siteLink = o; case "rewards" -> siteRewards = o; case "season" -> siteSeason = o; default -> siteMedals = o; }
+                } catch (Exception ignored) {
+                }
+            }
         } catch (Exception e) {
             LOG.warn("LiveStats: Seitendaten nicht geladen: {}", e.toString());
         }
@@ -224,6 +254,13 @@ public class LiveStats implements ModInitializer {
         if (cmd.equals("verkaufen") || cmd.equals("boerse")) return market(cmd, arg, uuid, name, player);
         if (cmd.equals("suche") || cmd.equals("liefern")) return requests(cmd, arg, uuid, name, player);
         if (cmd.equals("seen")) return seen(arg);
+        if (cmd.equals("karte")) return karte(arg, uuid, name);
+        if (cmd.equals("verbinden")) return verbinden(arg, uuid, name);
+        if (cmd.equals("quests")) return questsCmd(uuid);
+        if (cmd.equals("statistik")) return statistik(arg, uuid);
+        if (cmd.equals("season")) return seasonCmd(uuid);
+        if (cmd.equals("discord")) return discordCmd(arg, uuid, name);
+        if (cmd.equals("boss")) return bossCmd(uuid);
         if (cmd.equals("banner")) return banner(arg, uuid, name);
         if (cmd.equals("rekord")) return rekord(arg, uuid, name);
         if (cmd.equals("vote")) return vote(arg, uuid, name);
@@ -231,7 +268,19 @@ public class LiveStats implements ModInitializer {
         String site = siteUrl();
         if (cmd.equals("seite")) {
             out.add("§b" + (site.isEmpty() ? "Keine Seite eingestellt." : site));
-            out.add("§7Befehle: §f/bingo /challenge /serie /advent /vote /rekord /ort /seen /banner /punkte /shop /boerse /wette /schenken /like /sdm");
+            out.add("§7Alle Befehle mit Erklärung: §f/hilfe");
+            return out;
+        }
+        if (cmd.equals("hilfe")) {
+            out.add("§6§l❓ Befehle §r§7– die wichtigsten:");
+            out.add("§e📊 §f/statistik [Name] §7· §f/seen <Name> §7· §f/serie §7· §f/challenge §7· §f/bingo");
+            out.add("§e📜 §f/quests §7· §f/season §7· §f/boss");
+            out.add("§e⭐ §f/punkte §7· §f/shop §7· §f/kaufen <id> §7· §f/titel /farbe /rahmen /effekt /design <id> §7· §f/banner §7· §f/schenken");
+            out.add("§e🃏 §f/karte §7· §f/karte gib §7· §f/karte tausch §7· §f/karte duell §7· §f/kaufen pack");
+            out.add("§e⚖ §f/verkaufen <Preis> §7· §f/boerse §7· §f/suche §7· §f/liefern <Nr>");
+            out.add("§e🗳 §f/vote <Nr> §7· §f/sdm <Name> §7· §f/wette §7· §f/like <Nr> §7· §f/ort <Name> §7· §f/rekord <Code>");
+            out.add("§e🔗 §f/verbinden <Code> §7· §f/discord <ID> §7· §f/seite");
+            if (!site.isEmpty()) out.add("§7Alles mit Beispielen: §b" + site + "#befehle");
             return out;
         }
         if (cmd.equals("advent")) return advent(uuid, player);
@@ -702,6 +751,15 @@ public class LiveStats implements ModInitializer {
             JsonObject o = e.getAsJsonObject();
             if (o.get("u").getAsString().equals(uuid) && o.get("t").getAsLong() > seen) bal -= o.get("price").getAsInt();
         }
+        // Karten-Duelle: offene Herausforderungen sind reserviert, entschiedene zählen, bis die Seite sie verbucht hat
+        if (m.has("duels")) for (JsonElement e : m.getAsJsonArray("duels")) {
+            JsonObject o = e.getAsJsonObject();
+            String st = o.get("st").getAsString();
+            int stake = o.get("stake").getAsInt();
+            if (st.equals("open") && !expired(o) && o.get("u").getAsString().equals(uuid)) bal -= stake;
+            if (st.equals("done") && o.has("td") && o.get("td").getAsLong() > seen && (o.get("u").getAsString().equals(uuid) || o.get("to").getAsString().equals(uuid)))
+                bal += o.get("win").getAsString().equals(uuid) ? stake : -stake;
+        }
         // Börsen-Käufe, die die Seite noch nicht verbucht hat
         for (JsonElement e : offers(mk0)) {
             JsonObject o = e.getAsJsonObject();
@@ -735,17 +793,20 @@ public class LiveStats implements ModInitializer {
                 for (JsonElement e : siteShop.getAsJsonArray("items")) {
                     JsonObject it = e.getAsJsonObject();
                     String art = it.get("art").getAsString();
-                    if (!art.equals(last)) { out.add(art.equals("titel") ? "§bTitel:" : art.equals("farbe") ? "§bNamensfarben:" : art.equals("rahmen") ? "§bProfil-Rahmen:" : art.equals("effekt") ? "§bNamens-Effekte:" : art.equals("design") ? "§bProfil-Designs:" : "§bBanner:"); last = art; }
+                    if (!art.equals(last)) { out.add(art.equals("titel") ? "§bTitel:" : art.equals("farbe") ? "§bNamensfarben:" : art.equals("rahmen") ? "§bProfil-Rahmen:" : art.equals("effekt") ? "§bNamens-Effekte:" : art.equals("design") ? "§bProfil-Designs:" : art.equals("pack") ? "§bSammelkarten §7(/karte)§b:" : "§bBanner:"); last = art; }
                     String id = it.get("id").getAsString();
+                    if (it.has("buy") && !it.get("buy").getAsBoolean() && !owns(uuid, id)) continue;
                     boolean gone = it.has("left") && it.get("left").getAsInt() <= 0;
-                    out.add(" §f" + it.get("name").getAsString() + (it.has("max") ? " §d(einmalig)" : "") + " §7– " + (owns(uuid, id) ? "§a✔ gekauft" : gone ? "§8vergeben" : "§e" + it.get("preis").getAsInt() + " ⭐ §8/kaufen " + id));
+                    out.add(" §f" + it.get("name").getAsString() + (it.has("max") ? " §d(einmalig)" : "") + " §7– " + (!art.equals("pack") && owns(uuid, id) ? "§a✔ gekauft" : gone ? "§8vergeben" : "§e" + it.get("preis").getAsInt() + " ⭐ §8/kaufen " + id));
                 }
                 out.add("§7Gekauftes anlegen: §f/titel /farbe /rahmen /effekt /design <id>§7, §f/banner <name>");
             }
             case "kaufen" -> {
                 JsonObject it = shopItem(a);
                 if (it == null) { out.add("§7So geht's: §f/kaufen <id> §7– die IDs stehen im §f/shop"); break; }
-                if (owns(uuid, a)) { out.add("§7Das hast du schon."); break; }
+                boolean pack = it.get("art").getAsString().equals("pack");
+                if (it.has("buy") && !it.get("buy").getAsBoolean()) { out.add("§7" + it.get("name").getAsString() + " §7gibt es nur im Season-Pass (§f/season§7)."); break; }
+                if (!pack && owns(uuid, a)) { out.add("§7Das hast du schon."); break; }
                 if (it.has("left")) { // limitierter Artikel: Bestand der Seite minus Käufe, die sie noch nicht kennt
                     int left = it.get("left").getAsInt();
                     long seenT = siteStats != null && siteStats.has("shopSeen") ? siteStats.get("shopSeen").getAsLong() : 0;
@@ -779,7 +840,11 @@ public class LiveStats implements ModInitializer {
                 saveModData(m);
                 requestRefresh();
                 out.add("§a✔ Gekauft: §f" + it.get("name").getAsString() + " §7(−" + price + " ⭐, übrig: " + (bal - price) + ")");
-                out.add("§7Ist direkt angelegt und erscheint in ein paar Minuten auf der Seite.");
+                if (pack) {
+                    out.add("§d🃏 Dein Pack wartet auf der Seite – in ein paar Minuten kannst du es dort öffnen:");
+                    String site = siteUrl();
+                    if (!site.isEmpty()) out.add("§b" + site + "#karten");
+                } else out.add("§7Ist direkt angelegt und erscheint in ein paar Minuten auf der Seite.");
             }
             default -> { // titel / farbe
                 String art = cmd, key = cmd.equals("titel") ? "title" : cmd.equals("farbe") ? "color" : cmd.equals("rahmen") ? "frame" : cmd.equals("design") ? "theme" : "fx";
@@ -1082,6 +1147,966 @@ public class LiveStats implements ModInitializer {
     }
 
     /** Spieler auf diesem Server per Name finden (aus den Seitendaten). */
+    // ---------- 🃏 Sammelkarten (4 Versionen pro Spieler: b/s/g/h, Schlüssel "UUID|g", Glitzer "UUID|g*") ----------
+    static final String[] TIER = {"b", "s", "g", "h"};
+    static final String[] TIER_NAME = {"§cBronze", "§fSilber", "§6Gold", "§dHolo"};
+
+    static int tierOf(String w) {
+        return switch (w.toLowerCase()) { case "bronze", "b" -> 0; case "silber", "s" -> 1; case "gold", "g" -> 2; case "holo", "h" -> 3; default -> -1; };
+    }
+
+    static JsonObject findCard(String n) {
+        if (siteCards == null || !siteCards.has("set")) return null;
+        for (JsonElement e : siteCards.getAsJsonArray("set")) {
+            JsonObject c = e.getAsJsonObject();
+            if (c.get("name").getAsString().equalsIgnoreCase(n.trim()) || (c.has("mc") && c.get("mc").getAsString().equalsIgnoreCase(n.trim()))) return c;
+        }
+        return null;
+    }
+
+    static String normKey(String k) {
+        boolean sh = k.endsWith("*");
+        String b = sh ? k.substring(0, k.length() - 1) : k;
+        if (!b.contains("|")) b += "|b";
+        return b + (sh ? "*" : "");
+    }
+
+    /** Eigene Karten laut Seite, minus was hier schon verschenkt/verkauft wurde, die Seite aber noch nicht kennt. */
+    static Map<String, Integer> myCards(String uuid) {
+        Map<String, Integer> r = new HashMap<>();
+        JsonObject own = obj(obj(siteCards, "own"), uuid);
+        if (own != null) for (Map.Entry<String, JsonElement> e : own.entrySet()) r.merge(normKey(e.getKey()), e.getValue().getAsInt(), Integer::sum);
+        long seen = siteCards != null && siteCards.has("seen") ? siteCards.get("seen").getAsLong() : 0;
+        JsonObject m = modData();
+        if (m.has("cards")) for (JsonElement e : m.getAsJsonArray("cards")) {
+            JsonObject a = e.getAsJsonObject();
+            if (a.get("t").getAsLong() <= seen) continue;
+            if (a.get("u").getAsString().equals(uuid)) r.merge(normKey(a.get("card").getAsString()), -1, Integer::sum);
+            else if (a.has("to") && a.get("to").getAsString().equals(uuid) && a.get("act").getAsString().equals("gib")) r.merge(normKey(a.get("card").getAsString()), 1, Integer::sum);
+        }
+        return r;
+    }
+
+    static synchronized List<String> karte(String arg, String uuid, String name) {
+        List<String> out = new ArrayList<>();
+        if (siteCards == null || siteStats == null) { EX.execute(LiveStats::loadSite); out.add("§7Die Karten werden gerade geladen – versuch es gleich nochmal."); return out; }
+        String[] a = (arg == null ? "" : arg.trim()).split("\\s+", 3);
+        if (a[0].equalsIgnoreCase("tausch")) return tausch(arg.trim().substring(6), uuid, name);
+        if (a[0].equalsIgnoreCase("duell")) return duell(arg.trim().substring(5), uuid, name);
+        Map<String, Integer> mine = myCards(uuid);
+        int total = siteCards.getAsJsonArray("set").size() * 4 + specials().size();
+        if (a[0].isEmpty() || (!a[0].equalsIgnoreCase("gib") && !a[0].equalsIgnoreCase("verkaufen"))) {
+            List<String> have = new ArrayList<>();
+            int uniq = 0;
+            for (JsonElement e : siteCards.getAsJsonArray("set")) {
+                JsonObject c = e.getAsJsonObject();
+                String u = c.get("u").getAsString();
+                List<String> parts = new ArrayList<>();
+                for (int t = 0; t < 4; t++) {
+                    int n1 = mine.getOrDefault(u + "|" + TIER[t], 0), n2 = mine.getOrDefault(u + "|" + TIER[t] + "*", 0);
+                    if (n1 + n2 <= 0) continue;
+                    uniq++;
+                    parts.add(TIER_NAME[t] + (n2 > 0 ? "§e✨" : "") + (n1 + n2 > 1 ? "§7×" + (n1 + n2) : ""));
+                }
+                if (!parts.isEmpty()) have.add("§f" + c.get("name").getAsString() + ": " + String.join(" ", parts));
+            }
+            for (JsonElement e : specials()) {
+                String u = e.getAsJsonObject().get("u").getAsString();
+                int n1 = mine.getOrDefault(u + "|x", 0), n2 = mine.getOrDefault(u + "|x*", 0);
+                if (n1 + n2 <= 0) continue;
+                uniq++;
+                have.add(cardLabel(u + "|x" + (n2 > 0 ? "*" : "")) + (n1 + n2 > 1 ? " §7×" + (n1 + n2) : ""));
+            }
+            out.add("§6§l🃏 Deine Sammlung: §r§e" + uniq + " / " + total + " §7Karten");
+            out.addAll(have);
+            out.add("§7Packs: §f/kaufen pack §7oder §f/kaufen pack_gold §7– öffnen auf der Seite");
+            out.add("§7Verschenken: §f/karte gib <Spieler> <Karte> [bronze|silber|gold|holo|monat] [glitzer]");
+            out.add("§7Doppelte verkaufen: §f/karte verkaufen <Karte> [Version]");
+            out.add("§7Tauschen: §f/karte tausch §7· Duelle um Punkte: §f/karte duell");
+            String site = siteUrl();
+            if (!site.isEmpty()) out.add("§b" + site + "#karten");
+            return out;
+        }
+        boolean sell = a[0].equalsIgnoreCase("verkaufen");
+        String cardArg = sell ? (a.length > 1 ? (a[1] + (a.length > 2 ? " " + a[2] : "")) : "") : (a.length > 2 ? a[2] : "");
+        boolean shiny = false;
+        int tier = -1;
+        List<String> nameParts = new ArrayList<>();
+        for (String w : cardArg.replace("✨", " glitzer ").replace("*", " glitzer ").trim().split("\\s+")) {
+            if (w.isEmpty()) continue;
+            if (w.equalsIgnoreCase("glitzer") || w.equalsIgnoreCase("shiny")) shiny = true;
+            else if (tierOf(w) >= 0 && w.length() > 1) tier = tierOf(w);
+            else nameParts.add(w);
+        }
+        String mw = monthWord(nameParts);
+        String cn = String.join(" ", nameParts);
+        if (cn.isEmpty() || (!sell && a.length < 3)) { out.add(sell ? "§7So geht's: §f/karte verkaufen <Karte> [Version]" : "§7So geht's: §f/karte gib <Spieler> <Karte> [Version]"); return out; }
+        JsonObject c = mw != null ? findMonthCard(cn, mw) : findCard(cn);
+        if (c == null && mw == null) for (JsonElement e : specials()) if (e.getAsJsonObject().get("name").getAsString().equalsIgnoreCase(cn)) c = e.getAsJsonObject();
+        if (c == null) { out.add("§cKeine " + (mw != null ? "Monatskarte" : "Karte") + " „" + cn + "“. Der Name steht auf der Karte (wie der Spielername)."); return out; }
+        String u = c.get("u").getAsString(), sx = shiny ? "*" : "";
+        if (c.has("kind")) tier = 4;
+        if (tier < 0) for (int t = 0; t < 4 && tier < 0; t++) if (mine.getOrDefault(u + "|" + TIER[t] + sx, 0) >= (sell ? 2 : 1)) tier = t;
+        if (tier < 0) { out.add(sell ? "§cVon dieser Karte hast du keine Doppelten" + (shiny ? " (Glitzer)." : ".") : "§cDiese Karte hast du nicht" + (shiny ? " als Glitzer-Version." : ".")); return out; }
+        String key = u + "|" + (tier == 4 ? "x" : TIER[tier]) + sx;
+        int have = mine.getOrDefault(key, 0);
+        String label = cardLabel(key);
+        JsonObject act = new JsonObject();
+        long t = System.currentTimeMillis();
+        act.addProperty("id", "k" + t + uuid.substring(0, 8));
+        act.addProperty("u", uuid);
+        act.addProperty("t", t);
+        act.addProperty("card", key);
+        if (sell) {
+            if (have < 2) { out.add(have == 1 ? "§cDiese Version hast du nur einmal – verkaufen kannst du nur Doppelte." : "§cDiese Version hast du nicht."); return out; }
+            JsonObject sp = obj(siteCards, "sell");
+            String tk = tier == 4 ? "x" : TIER[tier];
+            int pts = sp != null && sp.has(tk) ? sp.get(tk).getAsInt() * (shiny ? 2 : 1) : 0;
+            act.addProperty("act", "verkauf");
+            act.addProperty("to", "");
+            out.add("§a✔ Verkauft: " + label + " §7→ §e+" + pts + " ⭐ §7(kommt in ein paar Minuten)");
+        } else {
+            String[] p = findPlayer(a[1]);
+            if (p == null) { out.add("§cSpieler „" + a[1] + "“ nicht gefunden (genauer Minecraft-Name)."); return out; }
+            if (p[0].equals(uuid)) { out.add("§cDir selbst kannst du keine Karte geben."); return out; }
+            if (have < 1) { out.add("§cDiese Version hast du nicht."); return out; }
+            act.addProperty("act", "gib");
+            act.addProperty("to", p[0]);
+            out.add("§a✔ Du gibst §f" + p[1] + " §7die Karte " + label + "§7 – kommt in ein paar Minuten an.");
+            Object rp = Compat.onlinePlayer(server, p[0]);
+            if (rp != null) Compat.tell(rp, "§d🃏 " + name + " schenkt dir die Karte " + label + "§d!");
+        }
+        JsonObject m = modData();
+        JsonArray arr = m.has("cards") ? m.getAsJsonArray("cards") : new JsonArray();
+        arr.add(act);
+        while (arr.size() > 500) arr.remove(0);
+        m.add("cards", arr);
+        sub(m, "names").addProperty(uuid, name);
+        saveModData(m);
+        requestRefresh();
+        return out;
+    }
+
+    // ---------- 🔄 Karten-Tausch und ⚔️ Karten-Duelle ----------
+    static final long OFFER_MS = 3 * 86400_000L; // Angebote und Herausforderungen gelten 3 Tage
+    static volatile JsonObject lastDuel = null;   // Ergebnis für die Seite (Animation), siehe handleWeb
+
+    static JsonArray specials() {
+        return siteCards != null && siteCards.has("special") ? siteCards.getAsJsonArray("special") : new JsonArray();
+    }
+
+    static JsonObject cardById(String id) {
+        if (siteCards == null) return null;
+        for (JsonElement e : siteCards.getAsJsonArray("set")) if (e.getAsJsonObject().get("u").getAsString().equals(id)) return e.getAsJsonObject();
+        for (JsonElement e : specials()) if (e.getAsJsonObject().get("u").getAsString().equals(id)) return e.getAsJsonObject();
+        return null;
+    }
+
+    static String cardLabel(String key) {
+        String k = normKey(key);
+        boolean sh = k.endsWith("*");
+        String[] p = k.replace("*", "").split("\\|");
+        JsonObject c = cardById(p[0]);
+        String nm = c == null ? "?" : c.get("name").getAsString();
+        String kind = c != null && c.has("kind") ? c.get("kind").getAsString() : "";
+        String tn = p[1].equals("x") ? (kind.equals("heft") ? "§bSammler" : kind.equals("monat") ? "§3" + c.get("mname").getAsString() : "§4Boss") : TIER_NAME[Math.max(0, java.util.Arrays.asList(TIER).indexOf(p[1]))];
+        return tn + " " + (sh ? "§e✨ " : "§f") + nm;
+    }
+
+    /** Karte aus Text: roher Schlüssel (von der Seite) oder „Name [Version] [glitzer]“. Ergebnis {Schlüssel, null} oder {null, Fehlertext}. */
+    static String[] parseCard(String text, Map<String, Integer> own, int need) {
+        String t = text == null ? "" : text.trim();
+        if (t.matches("([0-9a-f-]{36}|(boss|heft)-[a-z0-9]+)\\|[bsghx]\\*?")) return cardById(t.split("\\|")[0]) == null ? new String[]{null, "§cDiese Karte gibt es nicht."} : new String[]{t, null};
+        boolean shiny = false;
+        int tier = -1;
+        List<String> nameParts = new ArrayList<>();
+        for (String w : t.replace("✨", " glitzer ").replace("*", " glitzer ").split("\\s+")) {
+            if (w.isEmpty()) continue;
+            if (w.equalsIgnoreCase("glitzer") || w.equalsIgnoreCase("shiny")) shiny = true;
+            else if (tierOf(w) >= 0 && w.length() > 1) tier = tierOf(w);
+            else nameParts.add(w);
+        }
+        String mw = monthWord(nameParts);
+        String cn = String.join(" ", nameParts);
+        JsonObject c = mw != null ? findMonthCard(cn, mw) : findCard(cn);
+        if (c == null && mw == null) for (JsonElement e : specials()) if (e.getAsJsonObject().get("name").getAsString().equalsIgnoreCase(cn)) c = e.getAsJsonObject();
+        if (c == null) return new String[]{null, "§cKeine " + (mw != null ? "Monatskarte" : "Karte") + " „" + cn + "“."};
+        String u = c.get("u").getAsString(), sx = shiny ? "*" : "";
+        if (c.has("kind")) return new String[]{u + "|x" + sx, null};
+        if (tier < 0 && own != null) for (int i = 0; i < 4 && tier < 0; i++) if (own.getOrDefault(u + "|" + TIER[i] + sx, 0) >= need) tier = i;
+        if (tier < 0) tier = 0;
+        return new String[]{u + "|" + TIER[tier] + sx, null};
+    }
+
+    static final String[] MONATE = {"jänner", "feber", "märz", "april", "mai", "juni", "juli", "august", "september", "oktober", "november", "dezember"};
+
+    /** „monat“ = neueste Monatskarte; Monatsname (jänner, feber …) = die aus diesem Monat. null = kein Monatswort im Text. */
+    static String monthWord(List<String> words) {
+        for (String w : new ArrayList<>(words)) {
+            String l = w.toLowerCase().replace("jaenner", "jänner").replace("januar", "jänner").replace("februar", "feber").replace("maerz", "märz");
+            if (l.equals("monat") || l.equals("monatskarte") || java.util.Arrays.asList(MONATE).contains(l)) { words.remove(w); return l; }
+        }
+        return null;
+    }
+
+    static JsonObject findMonthCard(String name, String mw) {
+        JsonObject best = null;
+        for (JsonElement e : specials()) {
+            JsonObject c = e.getAsJsonObject();
+            if (!c.has("kind") || !c.get("kind").getAsString().equals("monat")) continue;
+            if (!c.get("name").getAsString().equalsIgnoreCase(name) && !(c.has("mc") && c.get("mc").getAsString().equalsIgnoreCase(name))) continue;
+            if (!mw.startsWith("monat") && !c.get("mname").getAsString().toLowerCase().startsWith(mw)) continue;
+            if (best == null || c.get("month").getAsString().compareTo(best.get("month").getAsString()) > 0) best = c;
+        }
+        return best;
+    }
+
+    static boolean expired(JsonObject o) {
+        return o.get("st").getAsString().equals("open") && System.currentTimeMillis() - o.get("t").getAsLong() > OFFER_MS;
+    }
+
+    static JsonObject offerByNr(JsonArray arr, String nr) {
+        for (JsonElement e : arr) if (e.getAsJsonObject().get("n").getAsString().equals(nr)) return e.getAsJsonObject();
+        return null;
+    }
+
+    static int nextNr(JsonObject m) {
+        int n = m.has("cardN") ? m.get("cardN").getAsInt() + 1 : 1;
+        m.addProperty("cardN", n);
+        return n;
+    }
+
+    static JsonObject cardAct(String from, String to, String key, long t, String sfx) {
+        JsonObject a = new JsonObject();
+        a.addProperty("id", "k" + t + from.substring(0, 8) + sfx);
+        a.addProperty("u", from);
+        a.addProperty("t", t);
+        a.addProperty("card", key);
+        a.addProperty("act", "gib");
+        a.addProperty("to", to);
+        return a;
+    }
+
+    static void tellOnline(String uuid, String msg) {
+        Object p = server == null ? null : Compat.onlinePlayer(server, uuid);
+        if (p != null) Compat.tell(p, msg);
+    }
+
+    static List<String> tausch(String arg, String uuid, String name) {
+        List<String> out = new ArrayList<>();
+        JsonObject m = modData();
+        JsonArray tr = m.has("trades") ? m.getAsJsonArray("trades") : new JsonArray();
+        String a = arg == null ? "" : arg.trim();
+        String[] w = a.split("\\s+", 2);
+        String sub0 = w[0].toLowerCase(), rest = w.length > 1 ? w[1].trim() : "";
+        long now = System.currentTimeMillis();
+        if (a.isEmpty()) {
+            out.add("§6§l🔄 Deine Tausch-Angebote");
+            int c = 0;
+            for (JsonElement e : tr) {
+                JsonObject o = e.getAsJsonObject();
+                if (!o.get("st").getAsString().equals("open") || expired(o)) continue;
+                if (o.get("to").getAsString().equals(uuid)) { out.add(" §eNr. " + o.get("n").getAsString() + " §7von §f" + o.get("name").getAsString() + "§7: du bekommst " + cardLabel(o.get("give").getAsString()) + " §7für deine " + cardLabel(o.get("want").getAsString())); c++; }
+                else if (o.get("u").getAsString().equals(uuid)) { out.add(" §7Nr. " + o.get("n").getAsString() + " an §f" + o.get("toName").getAsString() + "§7: " + cardLabel(o.get("give").getAsString()) + " §7gegen " + cardLabel(o.get("want").getAsString())); c++; }
+            }
+            if (c == 0) out.add("§7Keine offenen Angebote.");
+            out.add("§7Anbieten: §f/karte tausch <Spieler> <deine Karte> [Version] gegen <seine Karte> [Version]");
+            out.add("§7Antworten: §f/karte tausch an <Nr> §7· §fab <Nr> §7· zurückziehen: §fzurück <Nr>");
+            return out;
+        }
+        if (sub0.equals("an") || sub0.equals("ab") || sub0.equals("zurück") || sub0.equals("zurueck")) {
+            JsonObject o = offerByNr(tr, rest);
+            if (o == null || !o.get("st").getAsString().equals("open") || expired(o)) { out.add("§cKein offenes Angebot Nr. " + rest + "."); return out; }
+            boolean mineOut = o.get("u").getAsString().equals(uuid), mineIn = o.get("to").getAsString().equals(uuid);
+            if (sub0.startsWith("zur")) {
+                if (!mineOut) { out.add("§cDas ist nicht dein Angebot."); return out; }
+                o.addProperty("st", "zurück");
+                out.add("§a✔ Angebot Nr. " + rest + " zurückgezogen.");
+            } else {
+                if (!mineIn) { out.add("§cDieses Angebot ist nicht an dich."); return out; }
+                if (sub0.equals("ab")) {
+                    o.addProperty("st", "ab");
+                    out.add("§a✔ Abgelehnt.");
+                    tellOnline(o.get("u").getAsString(), "§7🔄 " + name + " hat deinen Tausch Nr. " + rest + " abgelehnt.");
+                } else {
+                    String give = o.get("give").getAsString(), want = o.get("want").getAsString(), from = o.get("u").getAsString();
+                    if (myCards(uuid).getOrDefault(normKey(want), 0) < 1) { out.add("§cDu hast " + cardLabel(want) + " §cnicht (mehr)."); return out; }
+                    if (myCards(from).getOrDefault(normKey(give), 0) < 1) { o.addProperty("st", "ab"); saveModData(m); out.add("§c" + o.get("name").getAsString() + " hat die Karte nicht mehr – Angebot geschlossen."); return out; }
+                    JsonArray cards = m.has("cards") ? m.getAsJsonArray("cards") : new JsonArray();
+                    cards.add(cardAct(from, uuid, give, now, "a"));
+                    cards.add(cardAct(uuid, from, want, now, "b"));
+                    m.add("cards", cards);
+                    o.addProperty("st", "done");
+                    out.add("§a✔ Getauscht! §7Du bekommst " + cardLabel(give) + "§7 – auf der Seite in ein paar Minuten.");
+                    tellOnline(from, "§d🔄 " + name + " hat deinen Tausch angenommen: du bekommst " + cardLabel(want) + "§d!");
+                }
+            }
+            o.addProperty("td", now);
+        } else {
+            // neues Angebot: von der Seite „neu <Spieler> <Schlüssel> <Schlüssel>“, im Spiel „<Spieler> <Karte> gegen <Karte>“
+            String to, gTxt, wTxt;
+            if (sub0.equals("neu")) {
+                String[] p = rest.split("\\s+");
+                if (p.length < 3) { out.add("§cUngültiges Angebot."); return out; }
+                to = p[0]; gTxt = p[1]; wTxt = p[2];
+            } else {
+                String[] p = rest.split("(?i)\\s+gegen\\s+", 2);
+                if (p.length < 2) { out.add("§7So geht's: §f/karte tausch <Spieler> <deine Karte> [Version] gegen <seine Karte> [Version]"); return out; }
+                to = w[0]; gTxt = p[0]; wTxt = p[1];
+            }
+            String[] pl = findPlayer(to);
+            if (pl == null) { out.add("§cSpieler „" + to + "“ nicht gefunden (auf diesem Server)."); return out; }
+            if (pl[0].equals(uuid)) { out.add("§cMit dir selbst kannst du nicht tauschen."); return out; }
+            Map<String, Integer> mine = myCards(uuid), his = myCards(pl[0]);
+            String[] g = parseCard(gTxt, mine, 1), x = parseCard(wTxt, his, 1);
+            if (g[0] == null) { out.add(g[1]); return out; }
+            if (x[0] == null) { out.add(x[1]); return out; }
+            if (mine.getOrDefault(normKey(g[0]), 0) < 1) { out.add("§cDu hast " + cardLabel(g[0]) + " §cnicht."); return out; }
+            if (his.getOrDefault(normKey(x[0]), 0) < 1) { out.add("§c" + pl[1] + " hat " + cardLabel(x[0]) + " §cnicht."); return out; }
+            JsonObject o = new JsonObject();
+            o.addProperty("id", "t" + now + uuid.substring(0, 8));
+            o.addProperty("n", String.valueOf(nextNr(m)));
+            o.addProperty("u", uuid);
+            o.addProperty("name", name);
+            o.addProperty("to", pl[0]);
+            o.addProperty("toName", pl[1]);
+            o.addProperty("give", normKey(g[0]));
+            o.addProperty("want", normKey(x[0]));
+            o.addProperty("t", now);
+            o.addProperty("st", "open");
+            tr.add(o);
+            out.add("§a✔ Angebot Nr. " + o.get("n").getAsString() + " an §f" + pl[1] + "§a: " + cardLabel(g[0]) + " §agegen " + cardLabel(x[0]));
+            tellOnline(pl[0], "§d📨 " + name + " bietet dir " + cardLabel(g[0]) + " §dgegen deine " + cardLabel(x[0]) + "§d. Annehmen: §f/karte tausch an " + o.get("n").getAsString() + " §doder auf der Seite.");
+        }
+        while (tr.size() > 300) tr.remove(0);
+        m.add("trades", tr);
+        sub(m, "names").addProperty(uuid, name);
+        saveModData(m);
+        requestRefresh();
+        return out;
+    }
+
+    static int cardValue(String key, int stat) {
+        String k = normKey(key);
+        boolean sh = k.endsWith("*");
+        String[] p = k.replace("*", "").split("\\|");
+        JsonObject c = cardById(p[0]), bon = obj(siteCards, "bonus");
+        if (c == null) return 0;
+        int b = !p[1].equals("x") && bon != null && bon.has(p[1]) ? bon.get(p[1]).getAsInt() : 0;
+        return Math.min(99, c.getAsJsonArray("st").get(stat).getAsInt() + b) + (sh ? 1 : 0);
+    }
+
+    static final String[] STAT_NAME = {"Kampf", "Abbau", "Erkunden", "Ausdauer", "Schätze", "Überleben"};
+
+    static List<String> duell(String arg, String uuid, String name) {
+        List<String> out = new ArrayList<>();
+        JsonObject m = modData();
+        JsonArray du = m.has("duels") ? m.getAsJsonArray("duels") : new JsonArray();
+        String a = arg == null ? "" : arg.trim();
+        String[] w = a.split("\\s+", 2);
+        String sub0 = w[0].toLowerCase(), rest = w.length > 1 ? w[1].trim() : "";
+        long now = System.currentTimeMillis();
+        int max = siteCards != null && siteCards.has("duelMax") ? siteCards.get("duelMax").getAsInt() : 100;
+        if (a.isEmpty()) {
+            out.add("§6§l⚔ Karten-Duelle §r§7– der Verlierer zahlt dem Gewinner den Einsatz");
+            int c = 0;
+            for (JsonElement e : du) {
+                JsonObject o = e.getAsJsonObject();
+                if (!o.get("st").getAsString().equals("open") || expired(o)) continue;
+                if (o.get("to").getAsString().equals(uuid)) { out.add(" §eNr. " + o.get("n").getAsString() + " §7– §f" + o.get("name").getAsString() + " §7fordert dich heraus: §e" + o.get("stake").getAsInt() + " ⭐ §7mit " + cardLabel(o.get("card").getAsString())); c++; }
+                else if (o.get("u").getAsString().equals(uuid)) { out.add(" §7Nr. " + o.get("n").getAsString() + " an §f" + o.get("toName").getAsString() + "§7: " + o.get("stake").getAsInt() + " ⭐ mit " + cardLabel(o.get("card").getAsString())); c++; }
+            }
+            if (c == 0) out.add("§7Keine offenen Duelle.");
+            out.add("§7Herausfordern: §f/karte duell <Spieler> <Einsatz> <deine Karte> [Version] §7(max. " + max + " ⭐)");
+            out.add("§7Annehmen: §f/karte duell an <Nr> <deine Karte> [Version] §7· §fab <Nr> §7· §fzurück <Nr>");
+            return out;
+        }
+        if (sub0.equals("an") || sub0.equals("ab") || sub0.equals("zurück") || sub0.equals("zurueck")) {
+            String[] p = rest.split("\\s+", 2);
+            JsonObject o = offerByNr(du, p[0]);
+            if (o == null || !o.get("st").getAsString().equals("open") || expired(o)) { out.add("§cKein offenes Duell Nr. " + p[0] + "."); return out; }
+            String from = o.get("u").getAsString();
+            int stake = o.get("stake").getAsInt();
+            if (sub0.startsWith("zur")) {
+                if (!from.equals(uuid)) { out.add("§cDas ist nicht deine Herausforderung."); return out; }
+                o.addProperty("st", "zurück");
+                out.add("§a✔ Herausforderung zurückgezogen – dein Einsatz ist wieder frei.");
+            } else if (!o.get("to").getAsString().equals(uuid)) { out.add("§cDiese Herausforderung ist nicht an dich."); return out; }
+            else if (sub0.equals("ab")) {
+                o.addProperty("st", "ab");
+                out.add("§a✔ Abgelehnt.");
+                tellOnline(from, "§7⚔ " + name + " hat dein Duell Nr. " + p[0] + " abgelehnt – dein Einsatz ist wieder frei.");
+            } else {
+                if (p.length < 2) { out.add("§7So geht's: §f/karte duell an " + p[0] + " <deine Karte> [Version]"); return out; }
+                Map<String, Integer> mine = myCards(uuid);
+                String[] c = parseCard(p[1], mine, 1);
+                if (c[0] == null) { out.add(c[1]); return out; }
+                if (mine.getOrDefault(normKey(c[0]), 0) < 1) { out.add("§cDu hast " + cardLabel(c[0]) + " §cnicht."); return out; }
+                if (balance(uuid) < stake) { out.add("§cFür den Einsatz fehlen dir " + (stake - balance(uuid)) + " ⭐."); return out; }
+                String ca = o.get("card").getAsString();
+                if (myCards(from).getOrDefault(normKey(ca), 0) < 1) { o.addProperty("st", "ab"); saveModData(m); out.add("§c" + o.get("name").getAsString() + " hat die Karte nicht mehr – Duell abgesagt."); return out; }
+                int stat = Math.floorMod((o.get("id").getAsString() + "|" + uuid).hashCode(), 6);
+                int va = cardValue(ca, stat), vb = cardValue(c[0], stat);
+                String win = va > vb ? from : vb > va ? uuid : (Math.floorMod((o.get("id").getAsString() + "#").hashCode(), 2) == 0 ? from : uuid);
+                o.addProperty("card2", normKey(c[0]));
+                o.addProperty("stat", stat);
+                o.addProperty("va", va);
+                o.addProperty("vb", vb);
+                o.addProperty("win", win);
+                o.addProperty("st", "done");
+                boolean iWon = win.equals(uuid);
+                out.add("§6§l⚔ Duell um " + STAT_NAME[stat] + "! §r" + cardLabel(ca) + " §7(" + va + ") §fgegen " + cardLabel(c[0]) + " §7(" + vb + ")" + (va == vb ? " §7– Gleichstand, das Los entscheidet" : ""));
+                out.add(iWon ? "§a§l✔ Gewonnen! §r§e+" + stake + " ⭐" : "§c§l✘ Verloren! §r§e−" + stake + " ⭐");
+                tellOnline(from, "§6⚔ Duell gegen " + name + " um " + STAT_NAME[stat] + ": " + va + " gegen " + vb + " – " + (iWon ? "§cverloren (−" : "§agewonnen (+") + stake + " ⭐)");
+                JsonObject r = new JsonObject();
+                r.addProperty("a", ca);
+                r.addProperty("b", normKey(c[0]));
+                r.addProperty("stat", stat);
+                r.addProperty("va", va);
+                r.addProperty("vb", vb);
+                r.addProperty("win", iWon ? "b" : "a");
+                r.addProperty("stake", stake);
+                r.addProperty("nameA", o.get("name").getAsString());
+                lastDuel = r;
+            }
+            o.addProperty("td", now);
+        } else {
+            String[] p = (sub0.equals("neu") ? rest : a).split("\\s+", 3);
+            if (p.length < 3) { out.add("§7So geht's: §f/karte duell <Spieler> <Einsatz> <deine Karte> [Version]"); return out; }
+            String[] pl = findPlayer(p[0]);
+            if (pl == null) { out.add("§cSpieler „" + p[0] + "“ nicht gefunden (auf diesem Server)."); return out; }
+            if (pl[0].equals(uuid)) { out.add("§cGegen dich selbst geht nicht."); return out; }
+            int stake;
+            try { stake = Integer.parseInt(p[1]); } catch (NumberFormatException e) { out.add("§cDer Einsatz muss eine Zahl sein."); return out; }
+            if (stake < 1 || stake > max) { out.add("§cEinsatz: 1 bis " + max + " ⭐."); return out; }
+            if (balance(uuid) < stake) { out.add("§cDu hast nur " + balance(uuid) + " ⭐."); return out; }
+            Map<String, Integer> mine = myCards(uuid);
+            String[] c = parseCard(p[2], mine, 1);
+            if (c[0] == null) { out.add(c[1]); return out; }
+            if (mine.getOrDefault(normKey(c[0]), 0) < 1) { out.add("§cDu hast " + cardLabel(c[0]) + " §cnicht."); return out; }
+            JsonObject o = new JsonObject();
+            o.addProperty("id", "d" + now + uuid.substring(0, 8));
+            o.addProperty("n", String.valueOf(nextNr(m)));
+            o.addProperty("u", uuid);
+            o.addProperty("name", name);
+            o.addProperty("to", pl[0]);
+            o.addProperty("toName", pl[1]);
+            o.addProperty("card", normKey(c[0]));
+            o.addProperty("stake", stake);
+            o.addProperty("t", now);
+            o.addProperty("st", "open");
+            du.add(o);
+            out.add("§a✔ Herausforderung Nr. " + o.get("n").getAsString() + " an §f" + pl[1] + "§a: " + stake + " ⭐ mit " + cardLabel(c[0]) + " §7(der Einsatz ist bis zur Antwort reserviert)");
+            tellOnline(pl[0], "§6⚔ " + name + " fordert dich zum Karten-Duell heraus: §e" + stake + " ⭐§6! Annehmen: §f/karte duell an " + o.get("n").getAsString() + " <deine Karte> §6oder auf der Seite.");
+        }
+        while (du.size() > 300) du.remove(0);
+        m.add("duels", du);
+        sub(m, "names").addProperty(uuid, name);
+        saveModData(m);
+        requestRefresh();
+        return out;
+    }
+
+    // ---------- 👹 Community-Boss ----------
+    static volatile Object bossBar;
+    static volatile String bossDeadSaid = "";
+    static volatile long bossLive = -1;
+
+    static String isoWeek() {
+        LocalDate d = LocalDate.now(VIENNA);
+        return String.format("%d-W%02d", d.get(java.time.temporal.IsoFields.WEEK_BASED_YEAR), d.get(java.time.temporal.IsoFields.WEEK_OF_WEEK_BASED_YEAR));
+    }
+
+    static boolean bossOn() {
+        JsonObject b = siteBoss;
+        boolean off = siteOv != null && siteOv.has("showBoss") && !siteOv.get("showBoss").getAsBoolean();
+        return !off && b != null && b.has("week") && b.has("hp") && b.get("week").getAsString().equals(isoWeek());
+    }
+
+    /** Schaden seit Montag: Stand der Seite, für Spieler, die gerade online sind, live aus ihrer Statistik (läuft im Server-Thread). */
+    static long bossDamage(Map<String, Long> per) {
+        JsonObject b = siteBoss, base = obj(b, "base"), dmg = obj(b, "dmg");
+        if (dmg != null) for (Map.Entry<String, JsonElement> e : dmg.entrySet()) per.put(e.getKey(), e.getValue().getAsLong());
+        if (server != null && base != null) for (Object[] op : Compat.online(server)) {
+            String u = (String) op[0];
+            if (!base.has(u)) continue;
+            long live = Compat.damageDealt(op[1]) / 10 - base.get(u).getAsLong();
+            if (live > per.getOrDefault(u, 0L)) per.put(u, live);
+        }
+        long tot = 0;
+        for (long v : per.values()) tot += Math.max(0, v);
+        return Math.max(0, tot - (b != null && b.has("heal") ? b.get("heal").getAsLong() : 0));
+    }
+
+    static void bossTick() {
+        try {
+            MinecraftServer s = server;
+            if (s == null || !cfg.bossBar) return;
+            if (!bossOn()) {
+                Object bb = bossBar;
+                if (bb != null) s.execute(() -> Compat.bossHide(bb));
+                return;
+            }
+            s.execute(() -> {
+                try {
+                    JsonObject b = siteBoss;
+                    long hp = b.get("hp").getAsLong();
+                    long tot = bossDamage(new HashMap<>());
+                    bossLive = tot;
+                    boolean dead = b.has("defeated") || tot >= hp;
+                    String nm = b.has("name") ? b.get("name").getAsString() : "Boss";
+                    if (bossBar == null) bossBar = Compat.bossCreate();
+                    boolean healing = b.has("healing") && b.get("healing").getAsBoolean() && b.has("total") && tot <= b.get("total").getAsLong();
+                    String title = dead ? "☠ " + nm + " besiegt! Belohnung kommt am Montag" : nm + " – " + num(Math.max(0, hp - tot)) + " / " + num(hp) + " HP" + (healing ? " ✚ regeneriert sich!" : "");
+                    Compat.bossSync(s, bossBar, title, dead ? 1f : (float) Math.max(0, Math.min(1, (hp - tot) / (double) hp)), dead);
+                    String wk = b.get("week").getAsString();
+                    if (dead && !b.has("defeated") && !wk.equals(bossDeadSaid)) {
+                        bossDeadSaid = wk;
+                        for (Object[] op : Compat.online(s)) Compat.tell(op[1], "§6§l☠ Der " + nm + " wurde besiegt! §r§eAlle, die Schaden gemacht haben, bekommen Punkte.");
+                        requestRefresh();
+                    }
+                } catch (Throwable t) {
+                    LOG.warn("Boss-Leiste: {}", t.toString());
+                }
+            });
+        } catch (Throwable t) {
+            LOG.warn("Boss: {}", t.toString());
+        }
+    }
+
+    static List<String> bossCmd(String uuid) {
+        List<String> out = new ArrayList<>();
+        if (!bossOn()) { EX.execute(LiveStats::loadSite); out.add("§7Gerade gibt es keinen Community-Boss (oder er lädt noch)."); return out; }
+        JsonObject b = siteBoss;
+        Map<String, Long> per = new HashMap<>();
+        long hp = b.get("hp").getAsLong(), tot = bossDamage(per);
+        boolean dead = b.has("defeated") || tot >= hp;
+        out.add("§c§l👹 " + b.get("name").getAsString() + (dead ? " §a– besiegt!" : " §7– noch §c" + num(Math.max(0, hp - tot)) + " §7von " + num(hp) + " HP"));
+        out.add("§7Dein Schaden diese Woche: §f" + num(per.getOrDefault(uuid, 0L)));
+        List<Map.Entry<String, Long>> top = new ArrayList<>(per.entrySet());
+        top.sort((x, y) -> Long.compare(y.getValue(), x.getValue()));
+        JsonObject names = obj(b, "names");
+        String[] med = {"🥇", "🥈", "🥉"};
+        for (int i = 0; i < Math.min(3, top.size()); i++) {
+            String u = top.get(i).getKey();
+            String n = names != null && names.has(u) ? names.get(u).getAsString() : "?";
+            Object op = Compat.onlinePlayer(server, u);
+            if (op != null) n = Compat.playerNameOf(op);
+            out.add(" " + med[i] + " §f" + n + " §7– " + num(top.get(i).getValue()));
+        }
+        out.add(dead ? "§eBelohnung gibt's am Montag." : "§7Jeder Schlag zählt – bis Sonntag muss er fallen!");
+        return out;
+    }
+
+    // ---------- 🔗 Website mit dem Minecraft-Konto verbinden (über ntfy.sh, Befehle mit HMAC signiert) ----------
+    static final Path SESSIONS = FabricLoader.getInstance().getConfigDir().resolve("livestats-sessions.json");
+    static final java.security.SecureRandom RND = new java.security.SecureRandom();
+    static final Set<String> WEB_CMDS = Set.of("punkte", "kaufen", "titel", "farbe", "rahmen", "effekt", "design", "banner", "karte", "schenken", "discord", "ping",
+            "rekord", "vote", "sdm", "wette", "like");
+    static final Map<String, Long> NONCES = new ConcurrentHashMap<>();
+    static volatile String linkLastId = null;
+    static volatile JsonObject siteLink, siteRewards, siteQuests, siteSeason, siteMedals;
+
+    static String linkTopic() {
+        JsonObject t = obj(siteLink, "topics");
+        return t != null && siteKey != null && t.has(siteKey) ? t.get(siteKey).getAsString() : null;
+    }
+
+    static synchronized JsonObject sessions() {
+        try {
+            if (Files.exists(SESSIONS)) return JsonParser.parseString(Files.readString(SESSIONS)).getAsJsonObject();
+        } catch (Exception ignored) {
+        }
+        return new JsonObject();
+    }
+
+    static synchronized void saveSessions(JsonObject s) {
+        long now = System.currentTimeMillis();
+        for (String k : new ArrayList<>(s.keySet())) if (s.getAsJsonObject(k).get("exp").getAsLong() < now) s.remove(k);
+        try {
+            Files.writeString(SESSIONS, GSON.toJson(s));
+        } catch (Exception e) {
+            LOG.warn("LiveStats: Sitzungen nicht gespeichert: {}", e.toString());
+        }
+    }
+
+    static String hex(byte[] b) {
+        StringBuilder sb = new StringBuilder();
+        for (byte x : b) sb.append(String.format("%02x", x));
+        return sb.toString();
+    }
+
+    static String hmac(String key, String msg) throws Exception {
+        javax.crypto.Mac mac = javax.crypto.Mac.getInstance("HmacSHA256");
+        mac.init(new javax.crypto.spec.SecretKeySpec(key.getBytes(java.nio.charset.StandardCharsets.UTF_8), "HmacSHA256"));
+        return hex(mac.doFinal(msg.getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+    }
+
+    static void post(String url, String body) throws Exception {
+        HttpResponse<String> r = HTTP.send(HttpRequest.newBuilder(URI.create(url)).timeout(Duration.ofSeconds(15)).header("User-Agent", "livestats")
+                .POST(HttpRequest.BodyPublishers.ofString(body)).build(), HttpResponse.BodyHandlers.ofString());
+        if (r.statusCode() >= 300) throw new IllegalStateException("HTTP " + r.statusCode());
+    }
+
+    static List<String> verbinden(String arg, String uuid, String name) {
+        List<String> out = new ArrayList<>();
+        String a = arg == null ? "" : arg.trim().toUpperCase();
+        if (!cfg.webLink) { out.add("§7Das Verbinden mit der Seite ist auf diesem Server ausgeschaltet."); return out; }
+        if (a.equals("AUS")) {
+            JsonObject s = sessions();
+            for (String k : new ArrayList<>(s.keySet())) if (s.getAsJsonObject(k).get("u").getAsString().equals(uuid)) s.remove(k);
+            saveSessions(s);
+            out.add("§a✔ Die Seite ist nicht mehr mit dir verbunden.");
+            return out;
+        }
+        String site = siteUrl();
+        if (!a.matches("[A-Z0-9]{6,10}")) {
+            out.add("§6§l🔗 Seite verbinden");
+            out.add("§7Öffne die Seite, tippe unten rechts auf §f„🔗 Verbinden“§7 und gib dann hier §f/verbinden <Code> §7ein.");
+            out.add("§7Danach kannst du 3 Stunden lang auf der Seite kaufen, anlegen und Karten tauschen. Trennen: §f/verbinden aus");
+            if (!site.isEmpty()) out.add("§b" + site);
+            return out;
+        }
+        String topic = linkTopic();
+        if (topic == null) { EX.execute(LiveStats::loadSite); out.add("§7Noch nicht bereit – versuch es in einer Minute nochmal."); return out; }
+        byte[] kb = new byte[24], sb = new byte[6];
+        RND.nextBytes(kb);
+        RND.nextBytes(sb);
+        String sid = hex(sb), key = java.util.Base64.getUrlEncoder().withoutPadding().encodeToString(kb);
+        long exp = System.currentTimeMillis() + 3 * 3600_000L;
+        JsonObject se = new JsonObject();
+        se.addProperty("key", key);
+        se.addProperty("u", uuid);
+        se.addProperty("name", name);
+        se.addProperty("exp", exp);
+        JsonObject s = sessions();
+        s.add(sid, se);
+        saveSessions(s);
+        JsonObject msg = new JsonObject();
+        msg.addProperty("sid", sid);
+        msg.addProperty("key", key);
+        msg.addProperty("u", uuid);
+        msg.addProperty("name", name);
+        msg.addProperty("exp", exp);
+        msg.addProperty("srv", siteKey);
+        String url = cfg.linkServer.replaceAll("/+$", "") + "/" + topic + "-l-" + a;
+        EX.execute(() -> {
+            try {
+                post(url, msg.toString());
+            } catch (Exception e) {
+                LOG.warn("Verbinden: {}", e.toString());
+                Object p = Compat.onlinePlayer(server, uuid);
+                if (p != null) Compat.tell(p, "§cDie Verbindung zur Seite hat nicht geklappt – versuch es gleich nochmal.");
+            }
+        });
+        out.add("§a✔ Verbunden! §7Die Seite ist jetzt 3 Stunden mit dir verbunden. Trennen: §f/verbinden aus");
+        return out;
+    }
+
+    /** Holt signierte Befehle von der Seite (nur wenn jemand verbunden ist) und führt sie im Server-Thread aus. */
+    static void linkPoll() {
+        try {
+            MinecraftServer s = server;
+            String topic = linkTopic();
+            if (s == null || topic == null || !cfg.webLink || sessions().size() == 0) return;
+            String base = cfg.linkServer.replaceAll("/+$", "") + "/" + topic;
+            String since = linkLastId != null ? linkLastId : "2m";
+            HttpResponse<String> r = HTTP.send(HttpRequest.newBuilder(URI.create(base + "-c/json?poll=1&since=" + since)).timeout(Duration.ofSeconds(20))
+                    .header("User-Agent", "livestats").GET().build(), HttpResponse.BodyHandlers.ofString());
+            if (r.statusCode() != 200) return;
+            for (String line : r.body().split("\n")) {
+                if (line.isBlank()) continue;
+                JsonObject ev = JsonParser.parseString(line).getAsJsonObject();
+                if (ev.has("id")) linkLastId = ev.get("id").getAsString();
+                if (!ev.has("event") || !ev.get("event").getAsString().equals("message") || !ev.has("message")) continue;
+                try {
+                    handleWeb(s, base, JsonParser.parseString(ev.get("message").getAsString()).getAsJsonObject());
+                } catch (Exception e) {
+                    LOG.warn("Seiten-Befehl ignoriert: {}", e.toString());
+                }
+            }
+        } catch (Throwable t) {
+            LOG.warn("Seiten-Verbindung: {}", t.toString());
+        }
+    }
+
+    static void handleWeb(MinecraftServer s, String base, JsonObject m) throws Exception {
+        String sid = m.get("sid").getAsString(), n = m.get("n").getAsString(), cmd = m.get("cmd").getAsString(), arg = m.has("arg") ? m.get("arg").getAsString() : "";
+        long t = m.get("t").getAsLong(), now = System.currentTimeMillis();
+        JsonObject se = obj(sessions(), sid);
+        if (se == null || se.get("exp").getAsLong() < now || Math.abs(now - t) > 300_000 || !WEB_CMDS.contains(cmd) || NONCES.containsKey(sid + n)) return;
+        if (!hmac(se.get("key").getAsString(), sid + "|" + n + "|" + t + "|" + cmd + "|" + arg).equals(m.get("mac").getAsString())) return;
+        NONCES.put(sid + n, now);
+        NONCES.values().removeIf(x -> x < now - 900_000);
+        String u = se.get("u").getAsString(), name = se.get("name").getAsString();
+        s.execute(() -> {
+            List<String> lines;
+            try {
+                lastDuel = null;
+                lines = cmd.equals("ping") ? List.of("§a✔ Verbunden mit " + cfg.serverName) : command(cmd, arg, u, name, Compat.onlinePlayer(s, u), new double[]{0, 0, 0}, "overworld");
+            } catch (Throwable e) {
+                lines = List.of("§cFehler: " + e);
+            }
+            JsonObject rep = new JsonObject();
+            rep.addProperty("n", n);
+            if (lastDuel != null) { rep.add("duel", lastDuel); lastDuel = null; }
+            JsonArray L = new JsonArray();
+            for (String l : lines) L.add(l.replaceAll("§.", ""));
+            rep.add("lines", L);
+            try {
+                rep.addProperty("bal", siteShop != null && siteStats != null ? balance(u) : -1);
+            } catch (Throwable ignored) {
+            }
+            Object op = Compat.onlinePlayer(s, u);
+            if (op != null && !cmd.equals("ping") && !cmd.equals("punkte")) Compat.tell(op, "§8[Seite] §7/" + cmd + " " + arg);
+            EX.execute(() -> {
+                try {
+                    post(base + "-r-" + sid, rep.toString());
+                } catch (Exception e) {
+                    LOG.warn("Antwort an die Seite: {}", e.toString());
+                }
+            });
+        });
+    }
+
+    // ---------- 🎁 Belohnungs-Items (Medaillen, Urkunden, Monats-Stempel, Sammelheft) aus data/rewards.json ----------
+    static final Path REWARDS = FabricLoader.getInstance().getConfigDir().resolve("livestats-rewards.json");
+
+    static void rewardTick() {
+        try {
+            MinecraftServer s = server;
+            JsonObject r = siteRewards;
+            if (s == null || r == null || !r.has("items") || ONLINE.get() == 0) return;
+            s.execute(() -> {
+                try {
+                    JsonObject claimed = Files.exists(REWARDS) ? JsonParser.parseString(Files.readString(REWARDS)).getAsJsonObject() : new JsonObject();
+                    boolean changed = false;
+                    for (Object[] op : Compat.online(s)) {
+                        String u = (String) op[0];
+                        for (JsonElement e : r.getAsJsonArray("items")) {
+                            JsonObject it = e.getAsJsonObject();
+                            String id = it.get("id").getAsString();
+                            if (!it.get("u").getAsString().equals(u) || !siteKey.equals(it.get("srv").getAsString()) || claimed.has(id)) continue;
+                            List<String> lore = new ArrayList<>();
+                            if (it.has("lore")) for (JsonElement l : it.getAsJsonArray("lore")) lore.add(l.getAsString());
+                            if (!Compat.giveItem(op[1], it.get("item").getAsString(), 1, it.get("name").getAsString(), lore, it.has("glint") && it.get("glint").getAsBoolean())) continue;
+                            claimed.addProperty(id, System.currentTimeMillis());
+                            changed = true;
+                            Compat.tell(op[1], "§6🎁 Für dich: §r" + it.get("name").getAsString());
+                        }
+                    }
+                    if (changed) Files.writeString(REWARDS, GSON.toJson(claimed));
+                } catch (Throwable t) {
+                    LOG.warn("Belohnungen: {}", t.toString());
+                }
+            });
+        } catch (Throwable t) {
+            LOG.warn("Belohnungen: {}", t.toString());
+        }
+    }
+
+    // ---------- 📜 Tägliche Quests: live aus der Statistik-Datei des Spielers ----------
+    static final Map<String, Boolean> QUEST_SAID = new ConcurrentHashMap<>();
+
+    static Path statsFile(String uuid) {
+        String lvl = "world";
+        try {
+            Path sp = FabricLoader.getInstance().getGameDir().resolve("server.properties");
+            if (Files.exists(sp)) for (String l : Files.readAllLines(sp)) if (l.startsWith("level-name=")) lvl = l.substring(11).trim();
+        } catch (Exception ignored) {
+        }
+        return FabricLoader.getInstance().getGameDir().resolve(lvl).resolve("stats").resolve(uuid + ".json");
+    }
+
+    /** Fortschritt eines Spielers bei den heutigen Quests (null = noch kein Startwert). Muss im Server-Thread laufen (speichert vorher). */
+    static double[] questProgress(String uuid, boolean save) {
+        JsonObject q = siteQuests;
+        if (q == null || !q.has("q") || !q.get("day").getAsString().equals(LocalDate.now(VIENNA).toString())) return null;
+        JsonArray base = obj(q, "base") != null && q.getAsJsonObject("base").has(uuid) ? q.getAsJsonObject("base").getAsJsonArray(uuid) : null;
+        if (base == null) return null;
+        try {
+            if (save && server != null) Compat.saveAll(server);
+            JsonObject st = obj(JsonParser.parseString(Files.readString(statsFile(uuid))).getAsJsonObject(), "stats");
+            JsonArray qs = q.getAsJsonArray("q");
+            double[] r = new double[qs.size()];
+            for (int i = 0; i < qs.size(); i++) {
+                JsonObject qq = qs.get(i).getAsJsonObject();
+                double v = 0;
+                for (JsonElement src : qq.getAsJsonArray("src")) {
+                    JsonArray sa = src.getAsJsonArray();
+                    JsonObject cat = obj(st, sa.get(0).getAsString());
+                    if (cat != null) for (JsonElement k : sa.get(1).getAsJsonArray()) if (cat.has(k.getAsString())) v += cat.get(k.getAsString()).getAsDouble();
+                }
+                r[i] = Math.max(0, v / qq.get("div").getAsDouble() - base.get(i).getAsDouble());
+            }
+            return r;
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    static boolean questDoneSite(String uuid, int i) {
+        JsonObject d = obj(siteQuests, "done");
+        return d != null && d.has(uuid) && d.getAsJsonArray(uuid).size() > i && d.getAsJsonArray(uuid).get(i).getAsBoolean();
+    }
+
+    static void questTick() {
+        try {
+            MinecraftServer s = server;
+            if (s == null || siteQuests == null || ONLINE.get() == 0) return;
+            s.execute(() -> {
+                try {
+                    Compat.saveAll(s);
+                    JsonArray qs = siteQuests.getAsJsonArray("q");
+                    String day = siteQuests.get("day").getAsString();
+                    boolean refresh = false;
+                    for (Object[] op : Compat.online(s)) {
+                        String u = (String) op[0];
+                        double[] pr = questProgress(u, false);
+                        if (pr == null) continue;
+                        int done = 0;
+                        for (int i = 0; i < pr.length; i++) {
+                            JsonObject qq = qs.get(i).getAsJsonObject();
+                            boolean ok = pr[i] >= qq.get("n").getAsDouble() || questDoneSite(u, i);
+                            if (ok) done++;
+                            if (ok && !questDoneSite(u, i) && QUEST_SAID.putIfAbsent(day + u + i, true) == null) {
+                                Compat.tell(op[1], "§a§l✔ Quest geschafft: §r§f" + qq.get("label").getAsString() + " §7(Punkte kommen gleich)");
+                                refresh = true;
+                            }
+                        }
+                        if (done == pr.length && QUEST_SAID.putIfAbsent(day + u + "all", true) == null && !(questDoneSite(u, 0) && questDoneSite(u, 1) && questDoneSite(u, 2)))
+                            Compat.tell(op[1], "§6§l🎉 Alle Tages-Quests geschafft! §r§eDein Monats-Stempel kommt in ein paar Minuten ins Inventar.");
+                    }
+                    if (refresh) requestRefresh();
+                } catch (Throwable t) {
+                    LOG.warn("Quests: {}", t.toString());
+                }
+            });
+        } catch (Throwable t) {
+            LOG.warn("Quests: {}", t.toString());
+        }
+    }
+
+    static List<String> questsCmd(String uuid) {
+        List<String> out = new ArrayList<>();
+        JsonObject q = siteQuests;
+        if (q == null || !q.has("q")) { EX.execute(LiveStats::loadSite); out.add("§7Die Quests werden gerade geladen – versuch es gleich nochmal."); return out; }
+        String today = LocalDate.now(VIENNA).toString();
+        if (!q.get("day").getAsString().equals(today)) { requestRefresh(); out.add("§7Die neuen Quests für heute kommen gleich – versuch es in ein paar Minuten."); return out; }
+        double[] pr = questProgress(uuid, true);
+        out.add("§6§l📜 Tages-Quests §r§7(" + today.substring(8) + "." + today.substring(5, 7) + ".)");
+        String[] tn = {"§aleicht", "§emittel", "§cschwer"};
+        JsonArray qs = q.getAsJsonArray("q");
+        JsonArray pts = obj(siteShop, "earn") != null && siteShop.getAsJsonObject("earn").has("quest") ? siteShop.getAsJsonObject("earn").getAsJsonArray("quest") : null;
+        for (int i = 0; i < qs.size(); i++) {
+            JsonObject qq = qs.get(i).getAsJsonObject();
+            double n = qq.get("n").getAsDouble(), v = pr != null ? Math.min(n, pr[i]) : 0;
+            boolean ok = questDoneSite(uuid, i) || (pr != null && pr[i] >= n);
+            int tier = qq.get("tier").getAsInt();
+            out.add((ok ? " §a✔ " : " §7☐ ") + "§f" + qq.get("label").getAsString() + " §8(" + tn[tier] + "§8" + (pts != null ? ", " + pts.get(tier).getAsInt() + " ⭐" : "") + ")"
+                    + (ok ? "" : " §7– " + num(Math.floor(v * 10) / 10) + " / " + num(n)));
+        }
+        if (pr == null) out.add("§7Dein Fortschritt zählt ab der nächsten Aktualisierung (in ein paar Minuten).");
+        String mo = today.substring(0, 7);
+        int stamps = 0;
+        if (siteRewards != null && siteRewards.has("items")) for (JsonElement e : siteRewards.getAsJsonArray("items")) {
+            JsonObject it = e.getAsJsonObject();
+            if (it.get("u").getAsString().equals(uuid) && it.get("id").getAsString().startsWith("stempel:" + mo + ":")) stamps++;
+        }
+        int cap = Math.min(30, LocalDate.now(VIENNA).lengthOfMonth() - 1);
+        out.add("§7Alle 3 geschafft = Monats-Stempel ins Sammelheft. Diesen Monat: §e" + stamps + " / " + cap + (stamps >= cap ? " §6★ voll!" : " §7(voll = goldenes Sammelheft + Sonderkarte)"));
+        if (pr == null) requestRefresh();
+        return out;
+    }
+
+    // ---------- 📊 /statistik Name ----------
+    static List<String> statistik(String arg, String uuid) {
+        List<String> out = new ArrayList<>();
+        if (siteStats == null) { EX.execute(LiveStats::loadSite); out.add("§7Wird gerade geladen – versuch es gleich nochmal."); return out; }
+        String want = arg == null ? "" : arg.trim();
+        JsonArray ps = siteStats.getAsJsonArray("players");
+        List<JsonObject> L = new ArrayList<>();
+        for (JsonElement e : ps) L.add(e.getAsJsonObject());
+        L.sort((x, y) -> Double.compare(y.get("hours").getAsDouble(), x.get("hours").getAsDouble()));
+        JsonObject p = null;
+        int rank = 0;
+        for (int i = 0; i < L.size(); i++) {
+            JsonObject x = L.get(i);
+            if (want.isEmpty() ? x.get("uuid").getAsString().equals(uuid) : x.get("name").getAsString().equalsIgnoreCase(want)) { p = x; rank = i + 1; }
+        }
+        if (p == null) { out.add("§cSpieler „" + want + "“ nicht gefunden."); return out; }
+        String u = p.get("uuid").getAsString();
+        out.add("§6§l📊 " + p.get("name").getAsString() + " §r§7– Platz " + rank + " nach Spielzeit");
+        out.add("§7⏱ Spielzeit: §f" + num(p.get("hours").getAsDouble()) + " h §7(diese Woche " + num(p.get("week_hours").getAsDouble()) + " h)");
+        out.add("§7⛏ Blöcke: §f" + num(p.get("blocks_mined").getAsDouble()) + " §7· 💎 Diamanten: §f" + num(p.get("diamonds").getAsDouble()));
+        out.add("§7⚔ Mobs: §f" + num(p.get("entities_killed").getAsDouble()) + " §7· 💥 Schaden: §f" + num(p.get("damage").getAsDouble()) + " §7· 💀 Tode: §f" + num(p.get("deaths").getAsDouble()));
+        out.add("§7🧭 Gereist: §f" + num(p.get("km_travelled").getAsDouble()) + " km §7· 🦘 Sprünge: §f" + num(p.get("jumps").getAsDouble()));
+        JsonObject sh = obj(p, "shop");
+        if (sh != null && sh.has("bal")) out.add("§7⭐ Punkte: §e" + sh.get("bal").getAsInt());
+        if (siteCards != null) for (JsonElement e : siteCards.getAsJsonArray("set")) {
+            JsonObject c = e.getAsJsonObject();
+            if (c.get("u").getAsString().equals(u)) out.add("§7🃏 Spielerkarte: §fGesamtwert " + c.get("ovr").getAsInt() + " §7(" + c.get("pos").getAsString() + ")");
+        }
+        JsonObject se = siteSeason;
+        if (se != null && obj(se, "xp") != null && se.getAsJsonObject("xp").has(u)) {
+            int xp = se.getAsJsonObject("xp").get(u).getAsInt();
+            out.add("§7🎟 " + se.get("name").getAsString() + ": §fStufe " + Math.min(se.get("max").getAsInt(), xp / se.get("per").getAsInt()));
+        }
+        if (siteMedals != null && siteMedals.has(u)) {
+            int[] c = new int[4];
+            for (JsonElement e : siteMedals.getAsJsonArray(u)) c[e.getAsJsonObject().get("place").getAsInt()]++;
+            out.add("§7🏅 Medaillen: §6" + c[1] + "× Gold §f" + c[2] + "× Silber §c" + c[3] + "× Bronze §7· Urkunden: " + c[0]);
+        }
+        String site = siteUrl();
+        if (!site.isEmpty()) out.add("§b" + site + "#spieler/" + siteKey + "/" + p.get("name").getAsString());
+        return out;
+    }
+
+    // ---------- 🎟️ /season ----------
+    static List<String> seasonCmd(String uuid) {
+        List<String> out = new ArrayList<>();
+        JsonObject se = siteSeason;
+        if (se == null) { EX.execute(LiveStats::loadSite); out.add("§7Wird gerade geladen – versuch es gleich nochmal."); return out; }
+        if (se.has("upcoming") && se.get("upcoming").getAsBoolean()) { out.add("§6§l🎟 Season-Pass §r§7– startet am 1. Jänner 2027!"); return out; }
+        int per = se.get("per").getAsInt(), max = se.get("max").getAsInt();
+        int xp = obj(se, "xp") != null && se.getAsJsonObject("xp").has(uuid) ? se.getAsJsonObject("xp").get(uuid).getAsInt() : 0, lv = Math.min(max, xp / per);
+        out.add("§6§l🎟 " + se.get("name").getAsString() + " §r§7– bis " + date(se.get("end").getAsString()));
+        out.add("§7Deine Stufe: §e" + lv + " / " + max + " §7(" + xp + " XP" + (lv < max ? ", noch " + (per - xp % per) + " bis zur nächsten" : "") + ")");
+        if (lv < max) for (JsonElement e : se.getAsJsonArray("rewards")) {
+            JsonObject r = e.getAsJsonObject();
+            if (r.get("lvl").getAsInt() == lv + 1) out.add("§7Nächste Belohnung: §f" + r.get("label").getAsString());
+        }
+        out.add("§7XP gibt's für Spielzeit, Tages-Quests (§f/quests§7), den Boss, die Challenge und mehr.");
+        String site = siteUrl();
+        if (!site.isEmpty()) out.add("§b" + site + "#season");
+        return out;
+    }
+
+    // ---------- 📬 /discord <ID> für den persönlichen Wochenbericht ----------
+    static List<String> discordCmd(String arg, String uuid, String name) {
+        List<String> out = new ArrayList<>();
+        String a = arg == null ? "" : arg.trim();
+        JsonObject m = modData();
+        if (a.equalsIgnoreCase("aus")) {
+            sub(m, "discord").addProperty(uuid, "");
+            out.add("§a✔ Du bekommst keinen Wochenbericht mehr.");
+        } else if (a.matches("\\d{15,21}")) {
+            sub(m, "discord").addProperty(uuid, a);
+            out.add("§a✔ Gespeichert! §7Ab Montag bekommst du jede Woche deinen persönlichen Bericht als Discord-Nachricht.");
+            out.add("§7(Du musst mit dem Bot auf demselben Discord-Server sein und Privatnachrichten erlauben.) Abmelden: §f/discord aus");
+        } else {
+            out.add("§6§l📬 Persönlicher Wochenbericht auf Discord");
+            out.add("§7So geht's: In Discord §fEinstellungen → Erweitert → Entwicklermodus §7einschalten,");
+            out.add("§7dann Rechtsklick (Handy: lange drücken) auf deinen Namen → §fNutzer-ID kopieren§7.");
+            out.add("§7Dann hier: §f/discord <deine ID> §7– abmelden mit §f/discord aus");
+            return out;
+        }
+        sub(m, "names").addProperty(uuid, name);
+        saveModData(m);
+        requestRefresh();
+        return out;
+    }
+
     static String[] findPlayer(String n) {
         if (siteStats == null || n == null) return null;
         for (JsonElement e : siteStats.getAsJsonArray("players")) {
@@ -1371,7 +2396,7 @@ public class LiveStats implements ModInitializer {
             body.addProperty("ref", cfg.githubRef);
             JsonObject md = modData();
             md.remove("seen"); // bleibt nur auf dem Server
-            if (siteKey != null && (md.has("records") || md.has("votes") || md.has("places") || md.has("banners") || md.has("buys") || md.has("equip") || md.has("bets") || md.has("gifts") || md.has("som") || md.has("likes") || md.has("market") || md.has("requests"))) {
+            if (siteKey != null && (md.has("records") || md.has("votes") || md.has("places") || md.has("banners") || md.has("buys") || md.has("equip") || md.has("bets") || md.has("gifts") || md.has("som") || md.has("likes") || md.has("market") || md.has("requests") || md.has("cards") || md.has("discord") || md.has("trades") || md.has("duels"))) {
                 md.addProperty("server", siteKey);
                 JsonObject in = new JsonObject();
                 in.addProperty("moddata", md.toString());
@@ -1494,6 +2519,10 @@ import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.world.InteractionHand;
 import com.mojang.serialization.JsonOps;
 import com.google.gson.JsonParser;
+import net.minecraft.server.level.ServerBossEvent;
+import net.minecraft.world.BossEvent;
+import net.minecraft.stats.Stats;
+import java.util.ArrayList;
 
 /** Alles, was sich zwischen den Minecraft-Versionen (Mojang-Namen, 26.x) unterscheidet. */
 final class Compat {
@@ -1573,6 +2602,24 @@ final class Compat {
             case "minecraft:amethyst_shard" -> Items.AMETHYST_SHARD;
             case "minecraft:glow_berries" -> Items.GLOW_BERRIES;
             case "minecraft:bread" -> Items.BREAD;
+            case "minecraft:gold_nugget" -> Items.GOLD_NUGGET;
+            case "minecraft:iron_nugget" -> Items.IRON_NUGGET;
+            case "minecraft:copper_nugget" -> Items.COPPER_NUGGET;
+            case "minecraft:paper" -> Items.PAPER;
+            case "minecraft:bundle" -> Items.BUNDLE;
+            case "minecraft:yellow_bundle" -> Items.YELLOW_BUNDLE;
+            case "minecraft:light_blue_dye" -> Items.LIGHT_BLUE_DYE;
+            case "minecraft:pink_dye" -> Items.PINK_DYE;
+            case "minecraft:lime_dye" -> Items.LIME_DYE;
+            case "minecraft:yellow_dye" -> Items.YELLOW_DYE;
+            case "minecraft:magenta_dye" -> Items.MAGENTA_DYE;
+            case "minecraft:green_dye" -> Items.GREEN_DYE;
+            case "minecraft:orange_dye" -> Items.ORANGE_DYE;
+            case "minecraft:cyan_dye" -> Items.CYAN_DYE;
+            case "minecraft:brown_dye" -> Items.BROWN_DYE;
+            case "minecraft:gray_dye" -> Items.GRAY_DYE;
+            case "minecraft:purple_dye" -> Items.PURPLE_DYE;
+            case "minecraft:red_dye" -> Items.RED_DYE;
             default -> null;
         };
     }
@@ -1634,6 +2681,58 @@ final class Compat {
     static Object onlinePlayer(Object server, String uuid) {
         if (server == null) return null;
         return ((MinecraftServer) server).getPlayerList().getPlayer(java.util.UUID.fromString(uuid));
+    }
+
+    // ---------- 👹 Community-Boss ----------
+    static Object bossCreate() {
+        return new ServerBossEvent(Component.literal("Boss"), BossEvent.BossBarColor.RED, BossEvent.BossBarOverlay.NOTCHED_10);
+    }
+
+    static void bossSync(Object server, Object bar, String title, float progress, boolean dead) {
+        ServerBossEvent b = (ServerBossEvent) bar;
+        b.setName(Component.literal(title));
+        b.setProgress(progress);
+        b.setColor(dead ? BossEvent.BossBarColor.GREEN : BossEvent.BossBarColor.RED);
+        List<ServerPlayer> online = ((MinecraftServer) server).getPlayerList().getPlayers();
+        for (ServerPlayer p : new ArrayList<>(b.getPlayers())) if (!online.contains(p)) b.removePlayer(p);
+        for (ServerPlayer p : online) b.addPlayer(p);
+    }
+
+    static void bossHide(Object bar) {
+        ((ServerBossEvent) bar).removeAllPlayers();
+    }
+
+    /** Ausgeteilter Schaden laut Statistik (Zehntel-Lebenspunkte, wie in der stats-Datei). */
+    static long damageDealt(Object player) {
+        return ((ServerPlayer) player).getStats().getValue(Stats.CUSTOM.get(Stats.DAMAGE_DEALT));
+    }
+
+    /** Alle Spieler online: {UUID, Spieler}. */
+    static List<Object[]> online(Object server) {
+        List<Object[]> r = new ArrayList<>();
+        for (ServerPlayer p : ((MinecraftServer) server).getPlayerList().getPlayers()) r.add(new Object[]{p.getStringUUID(), p});
+        return r;
+    }
+
+    static String playerNameOf(Object player) {
+        return ((ServerPlayer) player).getName().getString();
+    }
+
+    /** Belohnungs-Item mit Namen, Beschreibung und auf Wunsch Verzauberungs-Glanz; volles Inventar → vor den Spieler legen. */
+    static boolean giveItem(Object player, String id, int count, String name, List<String> lore, boolean glint) {
+        Item it = item(id);
+        if (it == null) return false;
+        ItemStack st = new ItemStack(it, count);
+        st.set(DataComponents.CUSTOM_NAME, Component.literal(name));
+        st.set(DataComponents.LORE, new ItemLore(lore.stream().map(l -> (Component) Component.literal(l)).toList()));
+        if (glint) st.set(DataComponents.ENCHANTMENT_GLINT_OVERRIDE, true);
+        ServerPlayer p = (ServerPlayer) player;
+        if (!p.getInventory().add(st)) {
+            ItemEntity drop = new ItemEntity(p.level(), p.getX(), p.getY(), p.getZ(), st);
+            drop.setNoPickUpDelay();
+            p.level().addFreshEntity(drop);
+        }
+        return true;
     }
 
     static void tell(Object player, String msg) {
@@ -1781,6 +2880,10 @@ import net.minecraft.registry.Registries;
 import net.minecraft.util.Hand;
 import com.mojang.serialization.JsonOps;
 import com.google.gson.JsonParser;
+import net.minecraft.entity.boss.BossBar;
+import net.minecraft.entity.boss.ServerBossBar;
+import net.minecraft.stat.Stats;
+import java.util.ArrayList;
 
 /** Alles, was sich zwischen den Minecraft-Versionen (Yarn-Namen, 1.21.x) unterscheidet. */
 final class Compat {
@@ -1860,6 +2963,24 @@ final class Compat {
             case "minecraft:amethyst_shard" -> Items.AMETHYST_SHARD;
             case "minecraft:glow_berries" -> Items.GLOW_BERRIES;
             case "minecraft:bread" -> Items.BREAD;
+            case "minecraft:gold_nugget" -> Items.GOLD_NUGGET;
+            case "minecraft:iron_nugget" -> Items.IRON_NUGGET;
+            case "minecraft:copper_nugget" -> Items.COPPER_NUGGET;
+            case "minecraft:paper" -> Items.PAPER;
+            case "minecraft:bundle" -> Items.BUNDLE;
+            case "minecraft:yellow_bundle" -> Items.YELLOW_BUNDLE;
+            case "minecraft:light_blue_dye" -> Items.LIGHT_BLUE_DYE;
+            case "minecraft:pink_dye" -> Items.PINK_DYE;
+            case "minecraft:lime_dye" -> Items.LIME_DYE;
+            case "minecraft:yellow_dye" -> Items.YELLOW_DYE;
+            case "minecraft:magenta_dye" -> Items.MAGENTA_DYE;
+            case "minecraft:green_dye" -> Items.GREEN_DYE;
+            case "minecraft:orange_dye" -> Items.ORANGE_DYE;
+            case "minecraft:cyan_dye" -> Items.CYAN_DYE;
+            case "minecraft:brown_dye" -> Items.BROWN_DYE;
+            case "minecraft:gray_dye" -> Items.GRAY_DYE;
+            case "minecraft:purple_dye" -> Items.PURPLE_DYE;
+            case "minecraft:red_dye" -> Items.RED_DYE;
             default -> null;
         };
     }
@@ -1917,6 +3038,54 @@ final class Compat {
     static Object onlinePlayer(Object server, String uuid) {
         if (server == null) return null;
         return ((MinecraftServer) server).getPlayerManager().getPlayer(java.util.UUID.fromString(uuid));
+    }
+
+    // ---------- 👹 Community-Boss ----------
+    static Object bossCreate() {
+        return new ServerBossBar(Text.literal("Boss"), BossBar.Color.RED, BossBar.Style.NOTCHED_10);
+    }
+
+    static void bossSync(Object server, Object bar, String title, float progress, boolean dead) {
+        ServerBossBar b = (ServerBossBar) bar;
+        b.setName(Text.literal(title));
+        b.setPercent(progress);
+        b.setColor(dead ? BossBar.Color.GREEN : BossBar.Color.RED);
+        List<ServerPlayerEntity> online = ((MinecraftServer) server).getPlayerManager().getPlayerList();
+        for (ServerPlayerEntity p : new ArrayList<>(b.getPlayers())) if (!online.contains(p)) b.removePlayer(p);
+        for (ServerPlayerEntity p : online) b.addPlayer(p);
+    }
+
+    static void bossHide(Object bar) {
+        ((ServerBossBar) bar).clearPlayers();
+    }
+
+    /** Ausgeteilter Schaden laut Statistik (Zehntel-Lebenspunkte, wie in der stats-Datei). */
+    static long damageDealt(Object player) {
+        return ((ServerPlayerEntity) player).getStatHandler().getStat(Stats.CUSTOM, Stats.DAMAGE_DEALT);
+    }
+
+    /** Alle Spieler online: {UUID, Spieler}. */
+    static List<Object[]> online(Object server) {
+        List<Object[]> r = new ArrayList<>();
+        for (ServerPlayerEntity p : ((MinecraftServer) server).getPlayerManager().getPlayerList()) r.add(new Object[]{p.getUuidAsString(), p});
+        return r;
+    }
+
+    static String playerNameOf(Object player) {
+        return ((ServerPlayerEntity) player).getName().getString();
+    }
+
+    /** Belohnungs-Item mit Namen, Beschreibung und auf Wunsch Verzauberungs-Glanz; volles Inventar → vor den Spieler legen. */
+    static boolean giveItem(Object player, String id, int count, String name, List<String> lore, boolean glint) {
+        Item it = item(id);
+        if (it == null) return false;
+        ItemStack st = new ItemStack(it, count);
+        st.set(DataComponentTypes.CUSTOM_NAME, Text.literal(name));
+        st.set(DataComponentTypes.LORE, new LoreComponent(lore.stream().map(l -> (Text) Text.literal(l)).toList()));
+        if (glint) st.set(DataComponentTypes.ENCHANTMENT_GLINT_OVERRIDE, true);
+        ServerPlayerEntity p = (ServerPlayerEntity) player;
+        if (!p.getInventory().insertStack(st)) p.dropItem(st, false);
+        return true;
     }
 
     static void tell(Object player, String msg) {

@@ -17,7 +17,81 @@ VERDIENEN = {
     "serie": {7: 10, 14: 15, 30: 30, 50: 50, 100: 100},
     "turnier": 40,              # Turnier der Woche gewonnen
     "spieler_des_monats": 50,
+    "boss": 25,                 # Community-Boss besiegt: jeder, der Schaden gemacht hat
+    "boss_top": [30, 20, 10],   # … plus extra für die meisten Schaden
+    "boss_kill": 15,            # … plus extra für den letzten Treffer
+    "quest": [5, 10, 20],       # tägliche Quest leicht / mittel / schwer
+    "quest_alle": 10,           # alle 3 an einem Tag geschafft (dazu gibt's den Monats-Stempel im Spiel)
+    "heft_voll": 50,            # Sammelheft voll (alle Stempel eines Monats) – dazu goldenes Sammelheft + Sonderkarte
 }
+STEMPEL_MAX = 30  # höchstens so viele Monats-Stempel pro Monat (und ein Tag darf fehlen: Feber 27, April 29 …)
+
+
+def heft_cap(mo):
+    import calendar
+    y, m = int(mo[:4]), int(mo[5:7])
+    return min(STEMPEL_MAX, calendar.monthrange(y, m)[1] - 1)
+
+# Monats-Stempel (Item im Spiel, alle stapelbar bis 64 → passen ins Sammelheft-Bündel): Monat → (Item, Symbol, Name, Farbe)
+MONAT = {1: ("light_blue_dye", "❄", "Jänner", "§b"), 2: ("pink_dye", "❤", "Feber", "§d"), 3: ("lime_dye", "☘", "März", "§a"),
+         4: ("yellow_dye", "✿", "April", "§e"), 5: ("magenta_dye", "❀", "Mai", "§d"), 6: ("green_dye", "☀", "Juni", "§2"),
+         7: ("orange_dye", "♨", "Juli", "§6"), 8: ("cyan_dye", "≈", "August", "§3"), 9: ("brown_dye", "✦", "September", "§6"),
+         10: ("gray_dye", "☠", "Oktober", "§7"), 11: ("purple_dye", "☁", "November", "§5"), 12: ("red_dye", "★", "Dezember", "§c")}
+
+# 🎟️ Season-Pass: jeden Monat eine Season mit 30 Stufen (Start: Jänner 2027)
+SEASON_START = date(2027, 1, 1)
+SEASON_XP_STUFE = 150
+SEASON_STUFEN = 30
+# Monat → (Name, Emoji, Farbe, Titel ab Stufe 10, Champion-Titel ab Stufe 30)
+SEASONS = {1: ("Frost-Season", "❄️", "#7dd3fc", "Frostbeißer", "Jänner-Champion"), 2: ("Herz-Season", "💘", "#f472b6", "Herzensbrecher", "Feber-Champion"),
+           3: ("Kleeblatt-Season", "🍀", "#4ade80", "Glückspilz", "März-Champion"), 4: ("Oster-Season", "🐣", "#facc15", "Eiersucher", "April-Champion"),
+           5: ("Blüten-Season", "🌸", "#f9a8d4", "Blütenzauber", "Mai-Champion"), 6: ("Sonnen-Season", "☀️", "#fbbf24", "Sonnenanbeter", "Juni-Champion"),
+           7: ("Hitze-Season", "🔥", "#fb923c", "Hitzkopf", "Juli-Champion"), 8: ("Ozean-Season", "🌊", "#22d3ee", "Wellenreiter", "August-Champion"),
+           9: ("Ernte-Season", "🍂", "#d97706", "Erntemeister", "September-Champion"), 10: ("Grusel-Season", "🎃", "#f97316", "Gruselgestalt", "Oktober-Champion"),
+           11: ("Nebel-Season", "🌫️", "#a78bfa", "Nebelwanderer", "November-Champion"), 12: ("Weihnachts-Season", "🎄", "#ef4444", "Wichtelprofi", "Dezember-Champion")}
+# XP: Schlüssel-Anfang im Punkte-Kassenbuch → XP (Spielzeit extra: SEASON_XP_STUNDE pro Stunde)
+SEASON_XP = {"heftvoll:": 100, "day:": 15, "questall:": 40, "bingo:": 40, "serie:": 30, "tour:": 80, "boss:": 50, "bosstop:": 40, "bosskill:": 30, "som:": 100}
+SEASON_XP_QUEST = {5: 30, 10: 40, 20: 60}
+SEASON_XP_CHAL = {30: 80, 20: 50, 10: 30}
+SEASON_XP_STUNDE = 20
+SEASON_XP_BOSS_DABEI = 30
+
+
+def season_reward(lvl):
+    """Belohnung einer Stufe: (Art, Wert) – Art: punkte | pack | pack_gold | titel | rahmen | champion."""
+    if lvl == 10:
+        return ("titel", None)
+    if lvl == 15:
+        return ("rahmen", None)
+    if lvl == 20:
+        return ("pack_gold", None)
+    if lvl == 30:
+        return ("champion", None)
+    if lvl in (2, 5, 8, 12, 17, 22, 25, 27):
+        return ("pack", None)
+    return ("punkte", 10 + (lvl // 3) * 5)
+
+
+def season_items(upto):
+    """Die exklusiven Season-Artikel (nicht kaufbar) von Jänner 2027 bis zum Monat `upto`."""
+    out, y, m = [], 2027, 1
+    while (y, m) <= (upto.year, upto.month):
+        nm, em, col, t10, t30 = SEASONS[m]
+        k = f"{y}{m:02d}"
+        out += [(f"t_s{k}a", "titel", f"{t10} {y}", 0, None), (f"r_s{k}", "rahmen", f"{em} {nm.split('-')[0]}-Rahmen {y}", 0, f"s{m:02d}"),
+                (f"t_s{k}c", "titel", f"{t30} {y}", 0, None)]
+        y, m = (y + 1, 1) if m == 12 else (y, m + 1)
+    return out
+# 🃏 Sammelkarten
+# Jeder Spieler hat 4 Karten-Versionen: b = Bronze, s = Silber, g = Gold, h = Holo (Kartenschlüssel "UUID|g", Glitzer: "UUID|g*")
+KARTE_VERKAUF = {"b": 5, "s": 10, "g": 25, "h": 60, "x": 50}   # Doppelte verkaufen (Glitzer-Karten ×2), x = Sonderkarten (Boss / Sammelheft)
+DUELL_MAX = 100   # höchster Einsatz bei Karten-Duellen (der Verlierer zahlt dem Gewinner – es entstehen keine neuen Punkte)
+PACK_GEWICHT = {"b": 55, "s": 28, "g": 13, "h": 4}    # wie oft welche Version aus einem Pack kommt (Holo am seltensten)
+KARTE_BONUS = {"b": 0, "s": 3, "g": 6, "h": 10}       # so viel stärker sind die Werte der besseren Versionen
+GLITZER_CHANCE = 1 / 15                               # Chance, dass eine Karte eine ✨ Glitzer-Version ist
+PACKS = {"pack": None, "pack_gold": ("g", "h")}       # Gold-Pack: die erste Karte ist mindestens Gold
+MONATSKARTE_CHANCE = 0.08                             # Chance pro Pack-Karte auf eine Monatskarte (des laufenden Monats)
+MONATSKARTE_MIN = 30                                  # so viele Minuten muss man im Vormonat gespielt haben
 WETTE_MAX = 100        # höchster Einsatz pro Wette
 WETTE_BONUS = 1.5      # richtige Tipps: Einsatz × 1,5 + Anteil am Topf der falschen Tipps
 GESCHENK_MAX = 200     # höchstens so viel pro Geschenk
@@ -54,6 +128,8 @@ ARTIKEL = [
     ("d_end", "design", "🌌 End", 200, "end"),
     ("d_deepdark", "design", "🦇 Deep Dark", 250, "deepdark"),
     ("d_gold", "design", "👑 Goldschatz", 300, "gold"),
+    ("pack", "pack", "🃏 Kartenpack (3 Karten)", 40, None),
+    ("pack_gold", "pack", "✨ Gold-Pack (3 Karten, 1× mind. Gold)", 120, None),
 ]
 # Einmalige / limitierte Artikel: ID → wie oft es ihn insgesamt gibt
 MAX = {"t_gaffelgamer": 1}
@@ -141,6 +217,225 @@ def _tour_winners(D, servers, today):
     return out
 
 
+# ---------- 🃏 Sammelkarten ----------
+CARD_POS = ["KRIEGER", "MINER", "ENTDECKER", "DAUERZOCKER", "SCHATZJÄGER", "UNSTERBLICH"]
+
+
+def card_set(D, servers):
+    """Jeder sichtbare Spieler mit mindestens 1 Stunde Spielzeit hat Karten. Werte 40–99 aus den echten Stats (bester Spieler = 99);
+    die Versionen Silber/Gold/Holo sind um KARTE_BONUS stärker (rechnet die Seite)."""
+    ov = _jl(D / "overrides.json", {})
+    best = {}
+    for sv in servers:
+        hid = {u for u, o in ((ov.get("servers") or {}).get(sv["key"], {}).get("players") or {}).items() if (o or {}).get("hidden")}
+        for p in (_jl(D / "data" / sv["key"] / "stats.json", {}) or {}).get("players", []):
+            if p.get("uuid") in hid or float(p.get("hours", 0)) < 1:
+                continue
+            if p["uuid"] not in best or p.get("minutes", 0) > best[p["uuid"]][0].get("minutes", 0):
+                nm = ((ov.get("servers") or {}).get(sv["key"], {}).get("players") or {}).get(p["uuid"], {}).get("display_name") or p.get("name", "?")
+                best[p["uuid"]] = (p, sv["key"], nm)
+    if not best:
+        return []
+    raw = {}
+    for u, (p, _k, _n) in best.items():
+        x = p.get("x") or {}
+        h = float(p.get("hours", 0))
+        raw[u] = [p.get("entities_killed", 0) + 10 * p.get("player_kills", 0), p.get("blocks_mined", 0), float(p.get("km_travelled", 0)), h,
+                  p.get("diamonds", 0) + 3 * x.get("debris", 0), h / (p.get("deaths", 0) + 1)]
+    mx = [max(r[i] for r in raw.values()) or 1 for i in range(6)]
+    out = []
+    for u, r in raw.items():
+        st = [max(40, min(99, round(40 + 59 * (max(0, r[i]) / mx[i]) ** 0.6))) for i in range(6)]
+        top = sorted(st, reverse=True)
+        out.append({"u": u, "name": best[u][2], "mc": best[u][0].get("name", ""), "srv": best[u][1], "st": st, "ovr": round(0.4 * top[0] + 0.3 * top[1] + 0.3 * sum(st) / 6),
+                    "pos": CARD_POS[st.index(top[0])]})
+    out.sort(key=lambda c: (-c["ovr"], c["name"].lower()))
+    return out
+
+
+def special_cards(today):
+    """Sonderkarten: eine pro Boss (nur durch Besiegen) und eine pro Monat fürs volle Sammelheft. Werte fest (aus dem Namen erzeugt)."""
+    import random
+    try:
+        from fetch_stats import BOSSE
+    except Exception:
+        BOSSE = []
+    out = []
+    for b in BOSSE:
+        r = random.Random("boss:" + b[0])
+        st = [r.randint(80, 97) for _ in range(6)]
+        out.append({"u": f"boss-{b[0]}", "name": b[1].split(",")[0], "full": b[1], "kind": "boss", "bkey": b[0], "emoji": b[2], "st": st,
+                    "ovr": min(99, round(sum(st) / 6) + 3), "pos": "BOSS"})
+    y, m = 2027, 1
+    while (y, m) <= (max(today, SEASON_START).year, max(today, SEASON_START).month):
+        r = random.Random(f"heft:{y}{m:02d}")
+        st = [r.randint(78, 95) for _ in range(6)]
+        out.append({"u": f"heft-{y}{m:02d}", "name": f"{MONAT[m][2]}-Meister {y}", "kind": "heft", "emoji": MONAT[m][1], "month": f"{y}-{m:02d}", "st": st,
+                    "ovr": min(99, round(sum(st) / 6) + 3), "pos": "SAMMLER"})
+        y, m = (y + 1, 1) if m == 12 else (y, m + 1)
+    return out
+
+
+MONATSNAME = {1: "Jänner", 2: "Feber", 3: "März", 4: "April", 5: "Mai", 6: "Juni", 7: "Juli", 8: "August", 9: "September", 10: "Oktober", 11: "November", 12: "Dezember"}
+
+
+def _month_stats(D, servers, first):
+    """Werte im Monat vor `first` (Datum: Monatserster) über alle Server zusammengezählt, aus snapshots.json.
+    Fehlt der Stand vom Anfang des Vormonats, zählt notfalls die letzte Woche. → ({uuid: Werte}, Basis-Text, {uuid: (Name, Server)})"""
+    pm_first = (first - timedelta(days=1)).replace(day=1)
+    tot, basis, who = {}, "monat", {}
+    for sv in servers:
+        snaps = _jl(D / "data" / sv["key"] / "snapshots.json", {})
+        days = sorted(snaps)
+        if not days:
+            continue
+        ends = [d for d in days if d < first.isoformat()] or days[:1]
+        end = ends[-1]
+        starts = [d for d in days if d < pm_first.isoformat()]
+        if starts:
+            start = starts[-1]
+        else:  # Notlösung: letzte Woche
+            basis = "woche"
+            wk = [d for d in days if d <= (date.fromisoformat(end) - timedelta(days=7)).isoformat()]
+            start = wk[-1] if wk else days[0]
+        a, b = snaps[start], snaps[end]
+        st = _jl(D / "data" / sv["key"] / "stats.json", {}) or {}
+        names = {p["uuid"]: p.get("name", "?") for p in st.get("players", [])}
+        for u, v in b.items():
+            o = a.get(u) or {}
+            dv = {k: max(0, (v.get(k) or 0) - (o.get(k) or 0)) for k in ("minutes", "player_kills", "deaths", "km_travelled", "blocks_mined", "entities_killed", "diamonds")}
+            dv["debris"] = max(0, ((v.get("x") or {}).get("debris") or 0) - ((o.get("x") or {}).get("debris") or 0))
+            t = tot.setdefault(u, {k: 0 for k in dv})
+            for k, x in dv.items():
+                t[k] += x
+            if dv["minutes"] > 0 and (u not in who or dv["minutes"] > who[u][2]):
+                who[u] = (names.get(u, "?"), sv["key"], dv["minutes"])
+    return tot, basis, who
+
+
+def month_cards(D, L, servers, today):
+    """📅 Monatskarten: ab Jänner 2027 bekommt jeder, der im Vormonat gespielt hat, seine eigene Karte mit den Werten aus dem Vormonat
+    (bester Spieler des Monats = 99). Wird am Monatsersten einmal berechnet und in points.json → monthcards eingefroren."""
+    MC = L.setdefault("monthcards", {})
+    if today < SEASON_START:
+        return []
+    mo = today.strftime("%Y-%m")
+    if mo not in MC:
+        first = today.replace(day=1)
+        tot, basis, who = _month_stats(D, servers, first)
+        ov = _jl(D / "overrides.json", {})
+        hid = {u for sv in servers for u, o in (((ov.get("servers") or {}).get(sv["key"]) or {}).get("players") or {}).items() if (o or {}).get("hidden")}
+        el = {u: v for u, v in tot.items() if v["minutes"] >= MONATSKARTE_MIN and u not in hid and u in who}
+        raw = {u: [v["entities_killed"] + 10 * v["player_kills"], v["blocks_mined"], v["km_travelled"], v["minutes"] / 60,
+                   v["diamonds"] + 3 * v["debris"], (v["minutes"] / 60) / (v["deaths"] + 1)] for u, v in el.items()}
+        cards = []
+        if raw:
+            mx = [max(r[i] for r in raw.values()) or 1 for i in range(6)]
+            nm, em, col, _t10, _t30 = SEASONS[first.month]
+            prev = MONATSNAME[(first - timedelta(days=1)).month]
+            for u, r in raw.items():
+                st = [max(40, min(99, round(40 + 59 * (max(0, r[i]) / mx[i]) ** 0.6))) for i in range(6)]
+                top = sorted(st, reverse=True)
+                dn = ((((ov.get("servers") or {}).get(who[u][1]) or {}).get("players") or {}).get(u) or {}).get("display_name") or who[u][0]
+                cards.append({"u": f"m{first.strftime('%Y%m')}-{u}", "pid": u, "name": dn, "mc": who[u][0], "srv": who[u][1], "kind": "monat", "month": mo,
+                              "mname": f"{MONATSNAME[first.month]} {first.year}", "basis": f"ganzer {prev}" if basis == "monat" else f"letzte {prev}-Woche",
+                              "emoji": em, "color": col, "st": st, "ovr": round(0.4 * top[0] + 0.3 * top[1] + 0.3 * sum(st) / 6), "pos": CARD_POS[st.index(top[0])]})
+            cards.sort(key=lambda c: -c["ovr"])
+        MC[mo] = cards
+        print(f"  📅 Monatskarten {mo}: {len(cards)} Spieler (Basis: {basis})")
+    grants = L.setdefault("cardgrant", {})
+    for c in MC[mo]:
+        grants.setdefault(f"monthcard:{mo}:{c['pid']}", {"u": c["pid"], "card": c["u"] + "|x", "t": today.isoformat(), "item": "monat"})
+    return [c for m in sorted(MC) for c in MC[m]]
+
+
+def card_key(k):
+    """Alte Schlüssel (nur UUID) → Bronze-Version."""
+    shiny = k.endswith("*")
+    k = k.rstrip("*")
+    if "|" not in k:
+        k += "|b"
+    return k + ("*" if shiny else "")
+
+
+def draw_pack(cset, seed, first=None, monthly=()):
+    import random
+    rng = random.Random("pack2:" + seed)
+    us = sorted(c["u"] for c in cset)
+    res = []
+    for i in range(3):
+        if monthly and (i or not first) and rng.random() < MONATSKARTE_CHANCE:
+            res.append(rng.choice(sorted(monthly)) + "|x")
+            continue
+        tiers = [t for t in PACK_GEWICHT if i or not first or t in first]
+        t = rng.choices(tiers, weights=[PACK_GEWICHT[x] for x in tiers])[0]
+        res.append(rng.choice(us) + "|" + t + ("*" if rng.random() < GLITZER_CHANCE else ""))
+    return res
+
+
+def cards(D, L, md, cset, earned, spent, bal, now, special=()):
+    """Sammlung aller Spieler: eigene Bronze-Karte geschenkt + Packs + Tausch/Verkauf (/karte oder auf der Seite). Schreibt docs/data/cards.json."""
+    known = {c["u"] for c in cset} | {c["u"] for c in special}
+    start, moves = L.setdefault("cardstart", {}), L.setdefault("cardmoves", {})
+    for c in cset:
+        start.setdefault(c["u"], now)
+    own = {}
+
+    def add(u, k, n):
+        k = card_key(k)
+        own.setdefault(u, {})[k] = own.setdefault(u, {}).get(k, 0) + n
+
+    packs = {}
+    for u in start:
+        add(u, u + "|b", 1)
+    for bid, s in sorted(spent.items(), key=lambda x: x[1].get("t", "")):
+        if s.get("ok") and s.get("cards"):
+            for k in s["cards"]:
+                add(s["u"], k, 1)
+            packs.setdefault(s["u"], []).append({"id": bid, "t": s["t"], "item": s["item"], "cards": [card_key(k) for k in s["cards"]]})
+    for gk, g in sorted(L.get("cardgrant", {}).items(), key=lambda x: x[1].get("t", "")):  # Boss- und Sammelheft-Karten
+        add(g["u"], g["card"], 1)
+        packs.setdefault(g["u"], []).append({"id": gk, "t": g["t"], "item": g["item"], "cards": [g["card"]]})
+    for u in packs:
+        packs[u].sort(key=lambda p: p.get("t", ""))
+    for mv in sorted(moves.values(), key=lambda x: x.get("t", "")):
+        if mv.get("ok"):
+            add(mv["u"], mv["card"], -1)
+            if mv.get("to"):
+                add(mv["to"], mv["card"], 1)
+    acts = sorted((a for m in md for a in (m.get("cards") or []) if isinstance(a, dict)), key=lambda a: a.get("t", 0))
+    for a in acts:
+        aid, u, k = str(a.get("id", "")), str(a.get("u", "")), card_key(str(a.get("card", "")))
+        if not aid or aid in moves:
+            continue
+        have = own.get(u, {}).get(k, 0)
+        tier = k.rstrip("*").split("|")[1] if "|" in k else "b"
+        if a.get("act") == "verkauf":
+            ok = have >= 2 and k.split("|")[0] in known and tier in KARTE_VERKAUF  # nur Doppelte, eine bleibt im Album
+            mv = {"u": u, "card": k, "ok": ok, "t": now, "ms": a.get("t", 0)}
+            if ok:
+                add(u, k, -1)
+                pts = KARTE_VERKAUF[tier] * (2 if k.endswith("*") else 1)
+                earned[f"cardsell:{aid}"] = {"u": u, "p": pts, "txt": "Karte verkauft", "t": now}
+                bal[u] = bal.get(u, 0) + pts
+        else:
+            to = str(a.get("to", ""))
+            ok = have >= 1 and to and to != u
+            mv = {"u": u, "to": to, "card": k, "ok": bool(ok), "t": now, "ms": a.get("t", 0)}
+            if ok:
+                add(u, k, -1)
+                add(to, k, 1)
+        moves[aid] = mv
+    own = {u: {k: n for k, n in d.items() if n > 0} for u, d in own.items()}
+    seen = max([a.get("t", 0) for a in acts] + [0])
+    feed = sorted((m for m in moves.values() if m.get("ok")), key=lambda m: m.get("t", ""))[-30:]
+    for m in feed:
+        m["card"] = card_key(m["card"])
+    (D / "data" / "cards.json").write_text(json.dumps({"set": cset, "special": list(special), "own": own, "packs": {u: p[-15:] for u, p in packs.items()}, "feed": feed,
+                                                       "sell": KARTE_VERKAUF, "bonus": KARTE_BONUS, "weights": PACK_GEWICHT, "seen": seen, "duelMax": DUELL_MAX},
+                                                      ensure_ascii=False, separators=(",", ":")))
+
+
 def _pointlog(D, servers, md, earned, spent):
     """Punkte-Verlauf für die Webseite: pro Spieler [Zeit, +/-Punkte, Text], neueste zuletzt (max. 300)."""
     names = {}
@@ -169,6 +464,8 @@ def _pointlog(D, servers, md, earned, spent):
             txt = "Wette auf " + (names.get(s.get("on")) or "jemanden")
         elif it == "boerse":
             txt = "Börse: " + lab.get(k[3:], "Item") + " gekauft"
+        elif it == "duell":
+            txt = "Karten-Duell verloren gegen " + s.get("gegen", "?")
         elif it == "suchauftrag":
             txt = "Suchauftrag: " + lab.get(k[3:], "Item")
         else:
@@ -178,6 +475,162 @@ def _pointlog(D, servers, md, earned, spent):
     (D / "data" / "pointlog.json").write_text(json.dumps(out, ensure_ascii=False, separators=(",", ":")))
 
 
+def _monday(week):
+    y, w = week.split("-W")
+    return date.fromisocalendar(int(y), int(w), 1)
+
+
+def _quest_rewards(D, servers, gut, rewards, today, L=None):
+    """Punkte für jede geschaffte Quest, Bonus + Monats-Stempel (Item) für alle 3 an einem Tag, Sammelheft mit dem ersten Stempel."""
+    import quests as QU
+    V = VERDIENEN
+    days = {}  # Tag → Spieler → {Server: [geschafft …]}
+    for sv in servers:
+        q = _jl(D / "data" / sv["key"] / "quests.json", {})
+        for d, done in list((q.get("hist") or {}).items()) + ([(q["day"], q.get("done") or {})] if q.get("day") else []):
+            for u, flags in done.items():
+                days.setdefault(d, {}).setdefault(u, {})[sv["key"]] = flags
+    stamps = {}
+    for d in sorted(days):
+        qs = QU.for_day(d)
+        for u, per in days[d].items():
+            union = [any(f[i] for f in per.values() if i < len(f)) for i in range(len(qs))]
+            for i, ok in enumerate(union):
+                if ok:
+                    gut(f"quest:{d}:{u}:{i}", u, V["quest"][qs[i]["tier"]], f"Quest: {qs[i]['label']}")
+            if all(union) and union:
+                gut(f"questall:{d}:{u}", u, V["quest_alle"], "Alle 3 Tages-Quests geschafft")
+                srv = next((k for k, f in per.items() if all(f)), max(per, key=lambda k: sum(per[k])))
+                stamps.setdefault((u, d[:7]), []).append((d, srv))
+    grants = L.setdefault("cardgrant", {}) if L is not None else {}
+    for (u, mo), SL in stamps.items():
+        item, sym, mname, col = MONAT[int(mo[5:])]
+        y, cap = mo[:4], heft_cap(mo)
+        SL = sorted(SL)[:cap]
+        if len(SL) >= cap:  # 🏆 Sammelheft voll
+            d, srv = SL[-1]
+            gut(f"heftvoll:{mo}:{u}", u, V["heft_voll"], f"Sammelheft {mname} {y} voll!")
+            grants.setdefault(f"heftcard:{mo}:{u}", {"u": u, "card": f"heft-{y}{mo[5:]}|x", "t": d, "item": "heft"})
+            rewards.append({"id": f"heftgold:{mo}:{u}", "u": u, "srv": srv, "day": d, "item": "minecraft:yellow_bundle", "glint": True,
+                            "name": f"§6§l★ Goldenes Sammelheft {mname} {y}", "lore": [f"§eAlle {cap} {mname}-Stempel gesammelt!", "§7Ein echtes Sammlerstück."]})
+        for nr, (d, srv) in enumerate(SL, 1):
+            if nr == 1:
+                rewards.append({"id": f"heft:{mo}:{u}", "u": u, "srv": srv, "day": d, "item": "minecraft:bundle", "glint": False,
+                                "name": f"{col}{sym} Sammelheft {mname} {y}", "lore": [f"§7Hier passen alle {mname}-Stempel hinein.", f"§7Sammle alle {cap} – dann wird es golden!"]})
+            rewards.append({"id": f"stempel:{mo}:{u}:{nr}", "u": u, "srv": srv, "day": d, "item": "minecraft:" + item, "glint": True,
+                            "name": f"{col}{sym} {mname}-Stempel Nr. {nr}", "lore": [f"§7Alle Tages-Quests geschafft am {d[8:]}.{d[5:7]}.{y}", f"§8{nr} von {cap}"]})
+
+
+MEDAILLE = {1: ("minecraft:gold_nugget", "§6§l✪ Gold-Medaille", "§6"), 2: ("minecraft:iron_nugget", "§f§l✪ Silber-Medaille", "§f"),
+            3: ("minecraft:copper_nugget", "§c§l✪ Bronze-Medaille", "§c")}
+
+
+def _boss_loot(D, L, servers, rewards):
+    """Nach jeder Boss-Woche: Medaillen für die Top 3 (Gold/Silber/Bronze) und eine Teilnahme-Urkunde für alle anderen, die Schaden gemacht haben.
+    Merkt sich alles dauerhaft in points.json → medals (für die Vitrine im Profil) und schreibt docs/data/medals.json."""
+    med = L.setdefault("medals", {})
+    for sv in servers:
+        k, nm = sv["key"], sv["name"]
+        for h in _jl(D / "data" / k / "boss.json", {}).get("history") or []:
+            key = f"{k}:{h['week']}"
+            rk = sorted((h.get("dmg") or {}).items(), key=lambda x: -x[1])
+            if key not in med and rk:
+                med[key] = {"srv": k, "week": h["week"], "boss": h.get("name", "Boss"), "emoji": h.get("emoji", "👹"), "bkey": h.get("key", ""),
+                            "won": bool(h.get("defeated")), "rk": rk}
+            m = med.get(key)
+            if not m:
+                continue
+            day = _monday(m["week"]).isoformat()
+            kw = f"KW {int(m['week'][-2:])} · {m['week'][:4]} · {nm}"
+            res = "§a✔ Boss besiegt" if m["won"] else "§c✘ Boss ist entkommen"
+            for i, (u, v) in enumerate(m["rk"]):
+                if i < 3:
+                    it, name, col = MEDAILLE[i + 1]
+                    rewards.append({"id": f"medaille:{key}:{u}", "u": u, "srv": k, "day": day, "item": it, "glint": True, "name": f"{name}: {m['boss']}",
+                                    "lore": [f"{col}Platz {i + 1} gegen {m['boss']}", f"§7{kw}", f"§7Schaden: {v:,}".replace(",", "."), res]})
+                else:
+                    rewards.append({"id": f"urkunde:{key}:{u}", "u": u, "srv": k, "day": day, "item": "minecraft:paper", "glint": False,
+                                    "name": f"§e✎ Teilnahme-Urkunde: {m['boss']}",
+                                    "lore": [f"§7Hat tapfer gegen {m['boss']} gekämpft", f"§7{kw}", f"§7Schaden: {v:,}".replace(",", "."), res]})
+    by = {}
+    for m in med.values():
+        for i, (u, v) in enumerate(m["rk"]):
+            by.setdefault(u, []).append({"srv": m["srv"], "week": m["week"], "boss": m["boss"], "emoji": m["emoji"], "bkey": m.get("bkey", ""),
+                                         "place": i + 1 if i < 3 else 0, "dmg": v, "won": m["won"]})
+    (D / "data" / "medals.json").write_text(json.dumps(by, ensure_ascii=False, separators=(",", ":")))
+
+
+def _season(D, L, servers, today, earned, spent, bal, owned, cset, now):
+    """🎟️ Season-Pass des aktuellen Monats: XP aus dem Punkte-Kassenbuch + Spielzeit, 30 Stufen, Belohnungen werden automatisch gutgeschrieben."""
+    start = max(today, SEASON_START).replace(day=1)
+    mo = start.strftime("%Y-%m")
+    nm, em, col, t10, t30 = SEASONS[start.month]
+    upcoming = today < SEASON_START
+    end = (start.replace(day=28) + timedelta(days=4)).replace(day=1) - timedelta(days=1)
+    xp = {}
+    if not upcoming:
+        for k, e in earned.items():
+            if not str(e.get("t", "")).startswith(mo):
+                continue
+            pre = k.split(":")[0] + ":"
+            x = SEASON_XP.get(pre, 0)
+            if pre == "quest:":
+                x = SEASON_XP_QUEST.get(e["p"], 30)
+            elif pre == "chal:":
+                x = SEASON_XP_CHAL.get(e["p"], 20)
+            if x:
+                xp[e["u"]] = xp.get(e["u"], 0) + x
+        for sv in servers:  # Spielzeit seit Monatsanfang
+            mon = _jl(D / "data" / sv["key"] / "months.json", {}).get(mo) or {}
+            for p in (_jl(D / "data" / sv["key"] / "stats.json", {}) or {}).get("players", []):
+                if p["uuid"] in mon:
+                    h = max(0, p.get("minutes", 0) - mon[p["uuid"]].get("minutes", 0)) / 60
+                    xp[p["uuid"]] = xp.get(p["uuid"], 0) + int(h * SEASON_XP_STUNDE)
+        for m in L.get("medals", {}).values():  # beim Boss mitgemacht (auch wenn er entkommen ist)
+            if _monday(m["week"]).strftime("%Y-%m") == mo:
+                for u, _v in m["rk"]:
+                    xp[u] = xp.get(u, 0) + SEASON_XP_BOSS_DABEI
+    lvl = {u: min(SEASON_STUFEN, x // SEASON_XP_STUFE) for u, x in xp.items()}
+    ym = mo.replace("-", "")
+    rew = []
+    for i in range(1, SEASON_STUFEN + 1):
+        art, val = season_reward(i)
+        label = {"punkte": f"⭐ {val} Punkte", "pack": "🃏 Kartenpack", "pack_gold": "✨ Gold-Pack", "titel": f"🏷️ Titel „{t10} {start.year}“",
+                 "rahmen": f"🖼️ {em} Season-Rahmen", "champion": f"👑 Titel „{t30} {start.year}“ + Gold-Pack"}[art]
+        rew.append({"lvl": i, "art": art, "label": label})
+        for u, lv in lvl.items():
+            if lv < i:
+                continue
+            key = f"season:{mo}:{u}:{i}"
+            if art == "punkte":
+                if key not in earned:
+                    earned[key] = {"u": u, "p": val, "txt": f"{nm} Stufe {i}", "t": now}
+                    bal[u] = bal.get(u, 0) + val
+                continue
+            if key in spent:
+                continue
+            grants = {"pack": [("pack", True)], "pack_gold": [("pack_gold", True)], "titel": [(f"t_s{ym}a", False)], "rahmen": [(f"r_s{ym}", False)],
+                      "champion": [(f"t_s{ym}c", False), ("pack_gold", True)]}[art]
+            for j, (item, is_pack) in enumerate(grants):
+                kk = key if j == 0 else f"{key}:{j}"
+                spent[kk] = {"u": u, "item": item, "preis": 0, "ok": True, "t": now, "grant": "season"}
+                if is_pack and cset:
+                    spent[kk]["cards"] = draw_pack(cset, kk, PACKS.get(item))
+                elif not is_pack:
+                    owned.setdefault(u, set()).add(item)
+    past = L.setdefault("seasons", {})
+    if xp and not upcoming:
+        past[mo] = sorted(xp, key=lambda u: -xp[u])[:3]
+    (D / "data" / "season.json").write_text(json.dumps({"month": mo, "name": nm, "emoji": em, "color": col, "start": start.isoformat(), "end": end.isoformat(),
+                                                        "upcoming": upcoming, "per": SEASON_XP_STUFE, "max": SEASON_STUFEN, "rewards": rew, "xp": xp,
+                                                        "rules": [["⏱️ Spielzeit", f"{SEASON_XP_STUNDE} XP pro Stunde"], ["📅 Jeden Tag online", "15 XP"],
+                                                                  ["📜 Tages-Quest", "30 / 40 / 60 XP (leicht / mittel / schwer)"], ["✅ Alle 3 Quests", "+40 XP"],
+                                                                  ["👹 Beim Boss mitgemacht", f"{SEASON_XP_BOSS_DABEI} XP · besiegt +50 · Top 3 +40"],
+                                                                  ["🎯 Wochen-Challenge", "Platz 1: 80 · 2: 50 · 3: 30 · dabei: 20 XP"],
+                                                                  ["🏆 Turnier gewonnen", "80 XP"], ["🎱 Bingo", "40 XP"], ["🔥 Serien", "30 XP"]],
+                                                        "past": past}, ensure_ascii=False, separators=(",", ":")))
+
+
 def apply(D, servers, today):
     """Bucht neue Punkte und Käufe und schreibt Kontostand + Ausrüstung in jede stats.json."""
     lp = D / "data" / "points.json"
@@ -185,6 +638,9 @@ def apply(D, servers, today):
     earned, spent = L.setdefault("earned", {}), L.setdefault("spent", {})
     now = datetime.now(timezone.utc).isoformat(timespec="minutes")
     V = VERDIENEN
+    for a in season_items(max(today, SEASON_START)):  # exklusive Season-Artikel (nicht kaufbar)
+        ITEM[a[0]] = {"id": a[0], "art": a[1], "name": a[2], "preis": 0, "wert": a[4], "buy": False}
+    rewards = []  # Items, die die Mod im Spiel verteilt (Stempel, Sammelheft, Medaillen, Urkunden)
 
     def gut(key, u, pts, txt):
         if key not in earned and pts:
@@ -210,6 +666,25 @@ def apply(D, servers, today):
             for m, pts in V["serie"].items():
                 if cur >= m:
                     gut(f"serie:{k}:{u}:{m}:{start}", u, pts, f"{m} Tage Serie ({nm})")
+    for sv in servers:  # 👹 Community-Boss besiegt
+        k, nm = sv["key"], sv["name"]
+        for h in _jl(D / "data" / k / "boss.json", {}).get("history") or []:
+            if not h.get("defeated"):
+                continue
+            rk = sorted((h.get("dmg") or {}).items(), key=lambda x: -x[1])
+            for i, (u, v) in enumerate(rk):
+                gut(f"boss:{k}:{h['week']}:{u}", u, V["boss"], f"{h.get('name', 'Boss')} besiegt ({nm})")
+                if i < len(V["boss_top"]):
+                    gut(f"bosstop:{k}:{h['week']}:{u}", u, V["boss_top"][i], f"Platz {i + 1} beim Schaden gegen {h.get('name', 'den Boss')}")
+            if h.get("killer"):
+                gut(f"bosskill:{k}:{h['week']}", h["killer"], V["boss_kill"], f"Letzter Treffer gegen {h.get('name', 'den Boss')}")
+    _quest_rewards(D, servers, gut, rewards, today, L)
+    _boss_loot(D, L, servers, rewards)
+    for m in L.get("medals", {}).values():  # 👹 Boss-Karten: jeder, der beim besiegten Boss mitgemacht hat; der Beste bekommt die Glitzer-Version
+        if m.get("won") and m.get("bkey"):
+            for i, (u, _v) in enumerate(m["rk"]):
+                L.setdefault("cardgrant", {}).setdefault(f"bosscard:{m['srv']}:{m['week']}:{u}", {"u": u, "card": f"boss-{m['bkey']}|x" + ("*" if i == 0 else ""),
+                                                                                                    "t": _monday(m["week"]).isoformat(), "item": "boss"})
     for mon, u, game in _tour_winners(D, servers, today):
         gut(f"tour:{mon}", u, V["turnier"], f"Turnier der Woche gewonnen ({game})")
 
@@ -263,17 +738,28 @@ def apply(D, servers, today):
             bal[s["u"]] = bal.get(s["u"], 0) - s["preis"]
             if s["item"] in ITEM:
                 owned.setdefault(s["u"], set()).add(s["item"])
+    cset = card_set(D, servers)
+    try:
+        mcards = month_cards(D, L, servers, today)
+    except Exception as e:
+        print("Monatskarten nicht berechnet:", e)
+        mcards = []
+    cur_month = [c["u"] for c in mcards if c["month"] == today.strftime("%Y-%m")]
     buys = sorted((b for m in md for b in (m.get("buys") or []) if isinstance(b, dict)), key=lambda b: b.get("t", 0))
     for b in buys:
         bid, u, it = str(b.get("id", "")), str(b.get("u", "")), ITEM.get(ALIAS.get(b.get("item"), b.get("item")))
         if not bid or bid in spent or not it:
             continue
         sold = sum(it["id"] in o for o in owned.values())
-        ok = it["id"] not in owned.get(u, set()) and bal.get(u, 0) >= it["preis"] and sold < MAX.get(it["id"], 10 ** 9)
+        pack = it["art"] == "pack"
+        ok = it.get("buy", True) and (pack or it["id"] not in owned.get(u, set())) and bal.get(u, 0) >= it["preis"] and sold < MAX.get(it["id"], 10 ** 9) and (not pack or bool(cset))
         spent[bid] = {"u": u, "item": it["id"], "preis": it["preis"], "ok": ok, "t": now}
         if ok:
             bal[u] = bal.get(u, 0) - it["preis"]
-            owned.setdefault(u, set()).add(it["id"])
+            if pack:
+                spent[bid]["cards"] = draw_pack(cset, bid, PACKS.get(it["id"]), cur_month)
+            else:
+                owned.setdefault(u, set()).add(it["id"])
     # Geschenke: /schenken Name Betrag
     gifts = sorted((g for m in md for g in (m.get("gifts") or []) if isinstance(g, dict)), key=lambda g: g.get("t", 0))
     for g in gifts:
@@ -321,6 +807,31 @@ def apply(D, servers, today):
     for m in md:
         for u, e in (m.get("equip") or {}).items():
             equip.setdefault(u, {}).update({k2: ALIAS.get(v2, v2) for k2, v2 in (e or {}).items()})
+    # ⚔️ Karten-Duelle: der Verlierer zahlt dem Gewinner den Einsatz (keine neuen Punkte). Hat er nicht genug, gilt das Duell nicht.
+    duels = sorted((d for m in md for d in (m.get("duels") or []) if isinstance(d, dict) and d.get("st") == "done"), key=lambda d: d.get("td", 0))
+    for d in duels:
+        did = str(d.get("id", ""))
+        if not did or f"duel:{did}" in spent:
+            continue
+        win, lose = d["win"], (d["to"] if d["win"] == d["u"] else d["u"])
+        stake = int(d.get("stake", 0))
+        ok = 0 < stake <= DUELL_MAX and bal.get(lose, 0) >= stake
+        names = {d["u"]: d.get("name", "?"), d["to"]: d.get("toName", "?")}
+        spent[f"duel:{did}"] = {"u": lose, "item": "duell", "preis": stake, "ok": ok, "t": now, "gegen": names.get(win, "?")}
+        if ok:
+            bal[lose] = bal.get(lose, 0) - stake
+            earned[f"duelwin:{did}"] = {"u": win, "p": stake, "txt": f"Karten-Duell gegen {names.get(lose, '?')} gewonnen", "t": now}
+            bal[win] = bal.get(win, 0) + stake
+    try:
+        _season(D, L, servers, today, earned, spent, bal, owned, cset, now)
+    except Exception as e:
+        print("Season nicht berechnet:", e)
+    rewards = [r for r in rewards if r.get("day", "9999") >= (today - timedelta(days=45)).isoformat()]
+    (D / "data" / "rewards.json").write_text(json.dumps({"items": rewards}, ensure_ascii=False, separators=(",", ":")))
+    try:
+        cards(D, L, md, cset, earned, spent, bal, now, special_cards(today) + mcards)
+    except Exception as e:
+        print("Sammelkarten nicht berechnet:", e)
     lp.write_text(json.dumps(L, ensure_ascii=False, separators=(",", ":")))
     _pointlog(D, servers, md, earned, spent)
 
@@ -346,7 +857,7 @@ def apply(D, servers, today):
             for p in st.get("players", []):
                 p["shop"] = shop.get(p["uuid"], {"bal": 0, "owned": []})
             # bis wann alles verbucht ist – die Mod zieht alles Neuere selbst vom Kontostand ab
-            st["shopSeen"] = max([b.get("t", 0) for b in buys + gifts + bets] + [o.get("tb", 0) for m in md for o in m.get("market") or [] if o.get("st") == "sold"]
+            st["shopSeen"] = max([b.get("t", 0) for b in buys + gifts + bets] + [d.get("td", 0) for d in duels] + [o.get("tb", 0) for m in md for o in m.get("market") or [] if o.get("st") == "sold"]
                                  + [o.get("t", 0) for m in md for o in m.get("requests") or []] + [0])
             sp.write_text(json.dumps(st, ensure_ascii=False, separators=(",", ":")))
     pot = {}
