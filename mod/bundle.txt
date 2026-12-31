@@ -2607,19 +2607,6 @@ final class Compat {
             case "minecraft:copper_nugget" -> Items.COPPER_NUGGET;
             case "minecraft:paper" -> Items.PAPER;
             case "minecraft:bundle" -> Items.BUNDLE;
-            case "minecraft:yellow_bundle" -> Items.YELLOW_BUNDLE;
-            case "minecraft:light_blue_dye" -> Items.LIGHT_BLUE_DYE;
-            case "minecraft:pink_dye" -> Items.PINK_DYE;
-            case "minecraft:lime_dye" -> Items.LIME_DYE;
-            case "minecraft:yellow_dye" -> Items.YELLOW_DYE;
-            case "minecraft:magenta_dye" -> Items.MAGENTA_DYE;
-            case "minecraft:green_dye" -> Items.GREEN_DYE;
-            case "minecraft:orange_dye" -> Items.ORANGE_DYE;
-            case "minecraft:cyan_dye" -> Items.CYAN_DYE;
-            case "minecraft:brown_dye" -> Items.BROWN_DYE;
-            case "minecraft:gray_dye" -> Items.GRAY_DYE;
-            case "minecraft:purple_dye" -> Items.PURPLE_DYE;
-            case "minecraft:red_dye" -> Items.RED_DYE;
             default -> null;
         };
     }
@@ -2685,7 +2672,7 @@ final class Compat {
 
     // ---------- 👹 Community-Boss ----------
     static Object bossCreate() {
-        return new ServerBossEvent(Component.literal("Boss"), BossEvent.BossBarColor.RED, BossEvent.BossBarOverlay.NOTCHED_10);
+        return new ServerBossEvent(java.util.UUID.randomUUID(), Component.literal("Boss"), BossEvent.BossBarColor.RED, BossEvent.BossBarOverlay.NOTCHED_10);
     }
 
     static void bossSync(Object server, Object bar, String title, float progress, boolean dead) {
@@ -2720,13 +2707,23 @@ final class Compat {
 
     /** Belohnungs-Item mit Namen, Beschreibung und auf Wunsch Verzauberungs-Glanz; volles Inventar → vor den Spieler legen. */
     static boolean giveItem(Object player, String id, int count, String name, List<String> lore, boolean glint) {
+        ServerPlayer pl = (ServerPlayer) player;
         Item it = item(id);
-        if (it == null) return false;
-        ItemStack st = new ItemStack(it, count);
+        ItemStack st;
+        if (it != null) st = new ItemStack(it, count);
+        else {
+            // Items, die es nicht als feste Konstante gibt (z. B. Farbstoffe in 26.x): über den Namen wie bei der Börse
+            try {
+                var ops = pl.level().registryAccess().createSerializationContext(JsonOps.INSTANCE);
+                st = ItemStack.CODEC.parse(ops, JsonParser.parseString("{\"id\":\"" + id + "\",\"count\":" + count + "}")).getOrThrow();
+            } catch (Exception e) {
+                st = new ItemStack(Items.PAPER, count);
+            }
+        }
         st.set(DataComponents.CUSTOM_NAME, Component.literal(name));
         st.set(DataComponents.LORE, new ItemLore(lore.stream().map(l -> (Component) Component.literal(l)).toList()));
         if (glint) st.set(DataComponents.ENCHANTMENT_GLINT_OVERRIDE, true);
-        ServerPlayer p = (ServerPlayer) player;
+        ServerPlayer p = pl;
         if (!p.getInventory().add(st)) {
             ItemEntity drop = new ItemEntity(p.level(), p.getX(), p.getY(), p.getZ(), st);
             drop.setNoPickUpDelay();
