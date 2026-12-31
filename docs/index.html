@@ -1092,10 +1092,13 @@ function ntfyWait(base,topics,since,test,ms,stop){return new Promise((ok,no)=>{l
   const url=`${base}/${topics.join(",")}`;
   if(window.EventSource){es=new EventSource(`${url}/sse?since=${since}`);es.onmessage=ev=>{try{seen(JSON.parse(ev.data))}catch{}}}
   else iv=setInterval(async()=>{try{(await(await fetch(`${url}/json?poll=1&since=${since}`,{cache:"no-store"})).text()).split("\n").forEach(l=>{if(l.trim())seen(JSON.parse(l))})}catch{}},6000)})}
-async function ntfyPost(url,body){let last=null;for(let i=0;i<2;i++){try{const r=await fetch(url,{method:"POST",body});if(r.ok)return;
-      last=new Error(r.status===429?"ntfy.sh meldet: zu viele Anfragen – bitte 2–3 Minuten warten und dann nochmal versuchen.":`Der Nachrichtendienst antwortet mit Fehler ${r.status} – bitte gleich nochmal versuchen.`);if(r.status===429)break}
-    catch{last=new Error("Keine Verbindung zum Nachrichtendienst (ntfy.sh). Bitte kurz warten und nochmal versuchen – wenn es immer passiert: Werbeblocker oder Jugendschutz-Filter prüfen.")}
-    await sleep(2500)}throw last}
+// Senden an ntfy.sh – drei Wege, weil manche Browser/Netze die Antwort auf POST nicht durchlassen (CORS).
+// Die Antwort brauchen wir nicht: Ob es geklappt hat, sehen wir an der Rückmeldung der Mod (ntfyWait).
+async function ntfyPost(url,body){
+  try{const r=await fetch(url,{method:"POST",body});if(r.ok)return;if(r.status===429)throw Object.assign(new Error("ntfy.sh meldet: zu viele Anfragen – bitte 2–3 Minuten warten und dann nochmal versuchen."),{hard:1})}catch(e){if(e.hard)throw e}
+  try{await fetch(url,{method:"POST",body,mode:"no-cors"});return}catch{}          // 2) „blind“ senden (Antwort wird nicht gelesen)
+  try{await fetch(`${url}/publish?message=${encodeURIComponent(body)}`,{mode:"no-cors",cache:"no-store"});return}catch{}  // 3) über einen Link (GET)
+  throw new Error("Keine Verbindung zum Nachrichtendienst (ntfy.sh).")}
 async function webCmd(cmd,arg=""){const s=LINK();if(!s){linkOpen();throw new Error("Bitte zuerst verbinden.")}
   const nn=Math.random().toString(36).slice(2,10),t=Date.now(),mac=await hmacHex(s.key,`${s.sid}|${nn}|${t}|${cmd}|${arg}`),srv=s.server.replace(/\/+$/,""),since=Math.floor(t/1000)-5;
   const wait=ntfyWait(srv,[`${s.topic}-r-${s.sid}`],since,m=>m.n===nn,35000);wait.catch(()=>{});
@@ -1103,7 +1106,8 @@ async function webCmd(cmd,arg=""){const s=LINK();if(!s){linkOpen();throw new Err
   try{const m=await wait;if(m.bal>=0){const s2=LINK();if(s2){s2.bal=m.bal;linkSave(s2)}}return m}
   catch{throw new Error("Keine Antwort vom Server – läuft er gerade? (Kaufen auf der Seite geht nur, wenn der Server online ist.)")}}
 async function webDo(cmd,arg,btn){let old;if(btn){btn.disabled=true;old=btn.textContent;btn.textContent="⏳ …"}
-  try{const r=await webCmd(cmd,arg);const L=r.lines||[];toast(L.join("\n")||"✔ Erledigt",/^✔/.test(L[0]||"✔"));return r}catch(e){toast(e.message,false)}finally{if(btn){btn.disabled=false;btn.textContent=old}}}
+  try{const r=await webCmd(cmd,arg);const L=r.lines||[];toast(L.join("\n")||"✔ Erledigt",/^✔/.test(L[0]||"✔"));return r}
+  catch(e){const ig=cmd==="ping"?"":`\n\nIm Spiel geht's sofort: /${cmd}${arg?" "+arg:""}`;toast(e.message+(e.message.startsWith("Bitte zuerst")?"":ig),false)}finally{if(btn){btn.disabled=false;btn.textContent=old}}}
 async function linkOpen(){let dd=$("lnd");if(!dd){dd=el("dialog","",document.body);dd.id="lnd";el("div","",dd).id="lnc";dd.onclick=e=>{if(e.target===dd)dd.close()}}
   const c=$("lnc");c.replaceChildren();const s=LINK();if(!dd.open)dd.showModal();dd.onclose=()=>{dd._stop=true};dd._stop=false;
   if(s){el("h2","🔗 Verbunden",c).style.marginTop="0";el("p",`Du bist als ${s.name} verbunden – noch ${Math.max(1,Math.round((s.exp-Date.now())/6e4))} Minuten. Du kannst im Shop kaufen und anlegen, Packs kaufen und Karten verschenken oder verkaufen. Das klappt nur, wenn der Server gerade läuft.`,c,"ex");
