@@ -11,3 +11,7 @@ jobs:
       - run: python notify.py --test   # Testnachricht + Vorschau des Wochenrückblicks
         env:
           DISCORD_WEBHOOK: ${{ secrets.DISCORD_WEBHOOK }}
+      - run: python weekly_dm.py --test   # schickt allen, die /discord gemacht haben, sofort ihren Wochenbericht
+        continue-on-error: true
+        env:
+          DISCORD_BOT_TOKEN: ${{ secrets.DISCORD_BOT_TOKEN }}

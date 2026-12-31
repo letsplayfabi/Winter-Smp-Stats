@@ -34,6 +34,10 @@ jobs:
         continue-on-error: true   # Discord-Probleme dürfen die Statistik nicht blockieren
         env:
           DISCORD_WEBHOOK: ${{ secrets.DISCORD_WEBHOOK }}
+      - run: python weekly_dm.py
+        continue-on-error: true   # persönliche Wochenberichte (montags ab 9 Uhr, nur für Spieler mit /discord)
+        env:
+          DISCORD_BOT_TOKEN: ${{ secrets.DISCORD_BOT_TOKEN }}
       - run: |
           git config user.name "stats-bot"; git config user.email "bot@users.noreply.github.com"
           mkdir -p docs/map && touch docs/map/.gitkeep
