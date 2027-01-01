@@ -637,6 +637,7 @@ def _boss_loot(D, L, servers, rewards, today=None):
     """Nach jeder Boss-Woche: Medaillen für die Top 3 (Gold/Silber/Bronze) und eine Teilnahme-Urkunde für alle anderen, die Schaden gemacht haben.
     Merkt sich alles dauerhaft in points.json → medals (für die Vitrine im Profil) und schreibt docs/data/medals.json."""
     med = L.setdefault("medals", {})
+    pack = set((_jl(D / "pack" / "pack.json", {}) or {}).get("bosses") or [])  # Bosse mit eigenem Medaillen-Bild im Ressourcenpaket
     for sv in servers:
         k, nm = sv["key"], sv["name"]
         for h in _boss_weeks(D, k):
@@ -651,15 +652,18 @@ def _boss_loot(D, L, servers, rewards, today=None):
             day = (m.get("day") or _monday(m["week"]).isoformat())
             kw = f"KW {int(m['week'][-2:])} · {m['week'][:4]} · {nm}"
             res = "§a✔ Boss besiegt" if m["won"] else "§c✘ Boss ist entkommen"
+            look = (lambda t: {"model": f"livestats:{m['bkey']}_{t}"}) if m.get("bkey") in pack else (lambda t: {})
             for i, (u, v) in enumerate(m["rk"]):
                 if i < 3:
                     it, name, col = MEDAILLE[i + 1]
                     rewards.append({"id": f"medaille:{key}:{u}", "u": u, "srv": k, "day": day, "item": it, "glint": True, "name": f"{name}: {m['boss']}",
-                                    "lore": [f"{col}Platz {i + 1} gegen {m['boss']}", f"§7{kw}", f"§7Schaden: {v:,}".replace(",", "."), res]})
+                                    "lore": [f"{col}Platz {i + 1} gegen {m['boss']}", f"§7{kw}", f"§7Schaden: {v:,}".replace(",", "."), res],
+                                    **look(("gold", "silber", "bronze")[i])})
                 else:
                     rewards.append({"id": f"urkunde:{key}:{u}", "u": u, "srv": k, "day": day, "item": "minecraft:paper", "glint": False,
                                     "name": f"§e✎ Teilnahme-Urkunde: {m['boss']}",
-                                    "lore": [f"§7Hat tapfer gegen {m['boss']} gekämpft", f"§7{kw}", f"§7Schaden: {v:,}".replace(",", "."), res]})
+                                    "lore": [f"§7Hat tapfer gegen {m['boss']} gekämpft", f"§7{kw}", f"§7Schaden: {v:,}".replace(",", "."), res],
+                                    **look("urkunde")})
     by = {}
     for m in med.values():
         for i, (u, v) in enumerate(m["rk"]):

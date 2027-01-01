@@ -1,0 +1,15 @@
+{
+ "file": "pack/livestats-pack.zip",
+ "sha1": "6a62e91835ca879adc03cd43d6e7eea395adfcbb",
+ "bytes": 79852,
+ "bosses": [
+  "drache",
+  "frost",
+  "golem",
+  "lava",
+  "schatten",
+  "sturm",
+  "warden",
+  "wither"
+ ]
+}

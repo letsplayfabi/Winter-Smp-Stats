@@ -2124,7 +2124,8 @@ public class LiveStats implements ModInitializer {
                             if (!it.get("u").getAsString().equals(u) || !siteKey.equals(it.get("srv").getAsString()) || claimed.has(id)) continue;
                             List<String> lore = new ArrayList<>();
                             if (it.has("lore")) for (JsonElement l : it.getAsJsonArray("lore")) lore.add(l.getAsString());
-                            if (!Compat.giveItem(op[1], it.get("item").getAsString(), 1, it.get("name").getAsString(), lore, it.has("glint") && it.get("glint").getAsBoolean())) continue;
+                            String model = it.has("model") && it.get("model").getAsString().matches("[a-z0-9_.:/-]{1,64}") ? it.get("model").getAsString() : null; // Look aus dem Ressourcenpaket (Boss-Medaille)
+                            if (!Compat.giveItem(op[1], it.get("item").getAsString(), 1, it.get("name").getAsString(), lore, it.has("glint") && it.get("glint").getAsBoolean(), model)) continue;
                             claimed.addProperty(id, System.currentTimeMillis());
                             changed = true;
                             Compat.tell(op[1], "§6🎁 Für dich: §r" + it.get("name").getAsString());
@@ -2947,12 +2948,20 @@ final class Compat {
     }
 
     /** Belohnungs-Item mit Namen, Beschreibung und auf Wunsch Verzauberungs-Glanz; volles Inventar → vor den Spieler legen. */
-    static boolean giveItem(Object player, String id, int count, String name, List<String> lore, boolean glint) {
+    static boolean giveItem(Object player, String id, int count, String name, List<String> lore, boolean glint, String model) {
         ServerPlayer pl = (ServerPlayer) player;
         Item it = item(id);
-        ItemStack st;
-        if (it != null) st = new ItemStack(it, count);
-        else {
+        ItemStack st = null;
+        if (model != null) { // custom_model_data (Texte) → das Ressourcenpaket zeigt das Boss-Bild; ohne Paket bleibt es das normale Item
+            try {
+                var ops = pl.level().registryAccess().createSerializationContext(JsonOps.INSTANCE);
+                st = ItemStack.CODEC.parse(ops, JsonParser.parseString("{\"id\":\"" + id + "\",\"count\":" + count + ",\"components\":{\"minecraft:custom_model_data\":{\"strings\":[\"" + model + "\"]}}}")).getOrThrow();
+            } catch (Exception e) {
+                st = null;
+            }
+        }
+        if (st == null && it != null) st = new ItemStack(it, count);
+        else if (st == null) {
             // Items, die es nicht als feste Konstante gibt (z. B. Farbstoffe in 26.x): über den Namen wie bei der Börse
             try {
                 var ops = pl.level().registryAccess().createSerializationContext(JsonOps.INSTANCE);
@@ -3320,10 +3329,18 @@ final class Compat {
     }
 
     /** Belohnungs-Item mit Namen, Beschreibung und auf Wunsch Verzauberungs-Glanz; volles Inventar → vor den Spieler legen. */
-    static boolean giveItem(Object player, String id, int count, String name, List<String> lore, boolean glint) {
+    static boolean giveItem(Object player, String id, int count, String name, List<String> lore, boolean glint, String model) {
         Item it = item(id);
         if (it == null) return false;
         ItemStack st = new ItemStack(it, count);
+        if (model != null) { // custom_model_data (Texte) → das Ressourcenpaket zeigt das Boss-Bild; ohne Paket bleibt es das normale Item
+            try {
+                var ops = ((ServerPlayerEntity) player).getRegistryManager().getOps(JsonOps.INSTANCE);
+                st = ItemStack.CODEC.parse(ops, JsonParser.parseString("{\"id\":\"" + id + "\",\"count\":" + count + ",\"components\":{\"minecraft:custom_model_data\":{\"strings\":[\"" + model + "\"]}}}")).getOrThrow();
+            } catch (Exception e) {
+                st = new ItemStack(it, count);
+            }
+        }
         st.set(DataComponentTypes.CUSTOM_NAME, Text.literal(name));
         st.set(DataComponentTypes.LORE, new LoreComponent(lore.stream().map(l -> (Text) Text.literal(l)).toList()));
         if (glint) st.set(DataComponentTypes.ENCHANTMENT_GLINT_OVERRIDE, true);

@@ -100,6 +100,17 @@ button.s{background:#26324a;color:var(--fg)}button:hover{filter:brightness(1.1)}
 <section class="card" data-tab="tu" hidden><h2>👹 Community-Boss</h2>
 <p class="mu">Jede Woche (Montag bis Sonntag) taucht ein Boss auf. Jeder Schaden, den die Spieler austeilen, zieht ihm Leben ab – die Leiste sieht man auf der Startseite und im Spiel oben am Bildschirm. Schafft ihr ihn, bekommen alle, die mitgeholfen haben, Punkte (Höhe in shop.py). Normalerweise sind die Lebenspunkte automatisch so gewählt, dass es knapp wird (Schnitt der letzten Wochen + 15 %). Hier kannst du sie für diese Woche ändern. Danach unten „Speichern“.</p>
 <div id="bossk"></div></section>
+<section class="card" data-tab="tu" hidden><h2>🎨 Boss-Medaillen im Spiel (Ressourcenpaket)</h2>
+<p class="mu">Medaillen und Urkunden vom Boss sehen im Spiel aus wie der Boss auf der Website – mit Gold-, Silber- oder Bronze-Rand. Dafür lädt jeder Spieler beim Betreten einmal ein kleines Paket (ca. 80 KB). Wer ablehnt, sieht einfach weiter die normalen Nuggets bzw. Papier.</p>
+<p class="mu"><b>Einmalig einrichten – auf beiden Servern:</b> bei exaroton den Server öffnen → <b>Dateien</b> → <code>server.properties</code> öffnen → diese Zeilen suchen und so ändern (bzw. ersetzen) → speichern → Server neu starten.</p>
+<pre id="rpk" style="white-space:pre-wrap;word-break:break-all;background:var(--bg2,#0f172a);padding:10px;border-radius:8px;font-size:12px;user-select:all">lädt …</pre>
+<div style="display:flex;gap:8px;flex-wrap:wrap"><button id="rpkc" class="s">📋 Zeilen kopieren</button><a id="rpkd" class="s" style="text-decoration:none;padding:8px 12px;border-radius:8px;border:1px solid var(--bd,#334155)" download>⬇️ Paket herunterladen (zum Anschauen)</a></div>
+<p class="mu">Kommt ein neuer Boss dazu: <code>python make_pack.py</code> baut das Paket neu – dann hier die neue <code>resource-pack-sha1</code>-Zeile übernehmen.</p>
+<script>(()=>{const base=location.href.replace(/[^/]*([?#].*)?$/,""),pre=document.getElementById("rpk");
+fetch("pack/pack.json",{cache:"no-cache"}).then(r=>r.ok?r.json():null).then(P=>{if(!P){pre.textContent="Das Paket fehlt noch (docs/pack/pack.json) – make_pack.py ausführen und hochladen.";return}
+  const url=base+P.file;document.getElementById("rpkd").href=P.file;
+  pre.textContent=`resource-pack=${url}\nresource-pack-sha1=${P.sha1}\nrequire-resource-pack=false\nresource-pack-prompt={"text":"Boss-Medaillen im Look der Website","color":"gold"}`;
+  document.getElementById("rpkc").onclick=()=>{navigator.clipboard.writeText(pre.textContent).then(()=>{document.getElementById("rpkc").textContent="✔ Kopiert"},()=>{})}}).catch(()=>{pre.textContent="Konnte pack/pack.json nicht laden."})})()</script></section>
 <section class="card" data-tab="w" hidden><h2>🎲 Wochen-Challenge</h2>
 <p class="mu">Jede Woche (Montag bis Sonntag) gibt es eine Rangliste für eine Statistik. Gezählt wird nur, was in dieser Woche dazukommt. Am Montag wird der Gewinner auf Discord verkündet.</p>
 <label style="display:block;margin-bottom:12px"><input type="checkbox" id="chen"> Wochen-Challenge auf der Seite anzeigen</label>
