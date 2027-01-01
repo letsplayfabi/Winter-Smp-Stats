@@ -16,6 +16,7 @@ VERDIENEN = {
     "tag_online": 2,            # pro Tag mit mindestens 5 Minuten Spielzeit
     "serie": {7: 10, 14: 15, 30: 30, 50: 50, 100: 100},
     "turnier": 40,              # Turnier der Woche gewonnen
+    "turnier_platz": [20, 10],  # … 2. und 3. Platz (gibt's für Wochen ab TOUR_PLATZ_AB)
     "spieler_des_monats": 50,
     "boss": 25,                 # Community-Boss besiegt: jeder, der Schaden gemacht hat
     "boss_top": [30, 20, 10],   # … plus extra für die meisten Schaden
@@ -50,26 +51,31 @@ SEASONS = {1: ("Frost-Season", "❄️", "#7dd3fc", "Frostbeißer", "Jänner-Cha
            9: ("Ernte-Season", "🍂", "#d97706", "Erntemeister", "September-Champion"), 10: ("Grusel-Season", "🎃", "#f97316", "Gruselgestalt", "Oktober-Champion"),
            11: ("Nebel-Season", "🌫️", "#a78bfa", "Nebelwanderer", "November-Champion"), 12: ("Weihnachts-Season", "🎄", "#ef4444", "Wichtelprofi", "Dezember-Champion")}
 # XP: Schlüssel-Anfang im Punkte-Kassenbuch → XP (Spielzeit extra: SEASON_XP_STUNDE pro Stunde)
-SEASON_XP = {"heftvoll:": 100, "day:": 15, "questall:": 40, "bingo:": 40, "serie:": 30, "tour:": 80, "boss:": 50, "bosstop:": 40, "bosskill:": 30, "som:": 100}
+SEASON_XP = {"heftvoll:": 100, "day:": 15, "questall:": 40, "bingo:": 40, "serie:": 30, "tour:": 80, "tourplatz:": 40, "boss:": 50, "bosstop:": 40, "bosskill:": 30, "som:": 100}
 SEASON_XP_QUEST = [30, 40, 60]   # XP für leicht / mittel / schwer
 SEASON_XP_CHAL = {30: 80, 20: 50, 10: 30}
 SEASON_XP_STUNDE = 20
 SEASON_XP_BOSS_DABEI = 30
 
 
+SEASON_VERSION = 3   # 2/3 (ab 1.1.2027 abends): weniger Punkte, Pack auf 2, Effekt auf 25, Champion-Karte auf 30 – schon zu viel Vergebenes wird einmal zurückgeholt
+
+
 def season_reward(lvl):
-    """Belohnung einer Stufe: (Art, Wert) – Art: punkte | pack | pack_gold | titel | rahmen | champion."""
+    """Belohnung einer Stufe: (Art, Wert) – Art: punkte | pack | pack_gold | titel | rahmen | effekt | champion."""
     if lvl == 10:
         return ("titel", None)
     if lvl == 15:
         return ("rahmen", None)
     if lvl == 20:
         return ("pack_gold", None)
+    if lvl == 25:
+        return ("effekt", None)
     if lvl == 30:
         return ("champion", None)
-    if lvl in (2, 5, 8, 12, 17, 22, 25, 27):
+    if lvl in (2, 5, 12, 17, 22, 27):
         return ("pack", None)
-    return ("punkte", 10 + (lvl // 3) * 5)
+    return ("punkte", 10 if lvl < 10 else 15 if lvl < 20 else 20)
 
 
 def season_items(upto):
@@ -79,7 +85,7 @@ def season_items(upto):
         nm, em, col, t10, t30 = SEASONS[m]
         k = f"{y}{m:02d}"
         out += [(f"t_s{k}a", "titel", f"{t10} {y}", 0, None), (f"r_s{k}", "rahmen", f"{em} {nm.split('-')[0]}-Rahmen {y}", 0, f"s{m:02d}"),
-                (f"t_s{k}c", "titel", f"{t30} {y}", 0, None)]
+                (f"e_s{k}", "effekt", f"{em} {nm.split('-')[0]}-Glanz {y}", 0, f"s{m:02d}"), (f"t_s{k}c", "titel", f"{t30} {y}", 0, None)]
         y, m = (y + 1, 1) if m == 12 else (y, m + 1)
     return out
 # 🃏 Sammelkarten
@@ -217,9 +223,12 @@ def _tour_winners(D, servers, today):
             if g == game and ((day - d0) % 4096) <= 6 and (u not in best or (sc < best[u] if g in REC_LOW else sc > best[u])):
                 best[u] = sc
         if best:
-            win = (min if game in REC_LOW else max)(best, key=best.get)
-            out.append((mon.isoformat(), win, game))
+            rk = sorted(best, key=lambda u: (best[u] if game in REC_LOW else -best[u], u))
+            out.append((mon.isoformat(), rk[:3], game))
     return out
+
+
+TOUR_PLATZ_AB = date(2026, 12, 28)   # 2./3. Platz gibt es ab dieser Turnierwoche (nicht rückwirkend)
 
 
 # ---------- 🃏 Sammelkarten ----------
@@ -312,6 +321,10 @@ def special_cards(today):
         st = [r.randint(78, 95) for _ in range(6)]
         out.append({"u": f"heft-{y}{m:02d}", "name": f"{MONAT[m][2]}-Meister {y}", "kind": "heft", "emoji": MONAT[m][1], "month": f"{y}-{m:02d}", "st": st,
                     "ovr": min(99, round(sum(st) / 6) + 3), "pos": "SAMMLER"})
+        r = random.Random(f"champ:{y}{m:02d}")  # 👑 nur für Season-Pass Stufe 30
+        st = [r.randint(88, 98) for _ in range(6)]
+        out.append({"u": f"champ-{y}{m:02d}", "name": f"{MONATSNAME[m]} {y}", "full": f"{SEASONS[m][4]} {y}", "kind": "champ", "emoji": "👑", "month": f"{y}-{m:02d}",
+                    "color": SEASONS[m][2], "st": st, "ovr": min(99, round(sum(st) / 6) + 3), "pos": "SEASON-PASS"})
         y, m = (y + 1, 1) if m == 12 else (y, m + 1)
     return out
 
@@ -674,6 +687,49 @@ def _boss_loot(D, L, servers, rewards, today=None):
     (D / "data" / "medals.json").write_text(json.dumps(by, ensure_ascii=False, separators=(",", ":")))
 
 
+def _season_fix(L, mo, earned, spent, bal):
+    """Einmal pro Monat nach einer Änderung der Season-Belohnungen (SEASON_VERSION): zu viel Vergebenes zurückholen, soweit es geht.
+    Punkte: auf den neuen Wert der Stufe senken (Kontostand darf dabei unter 0 gehen). Packs auf Stufen, die jetzt keine Packs mehr sind:
+    wegnehmen, wenn mit den Karten daraus noch nichts passiert ist (nicht verschenkt/verkauft/getauscht); sonst bleiben sie."""
+    fix = L.setdefault("seasonfix", {})
+    if fix.get(mo, {}).get("v", 1) >= SEASON_VERSION:
+        return
+    log = {"v": SEASON_VERSION, "punkte": {}, "packs": [], "packs_bleiben": []}
+    pre = f"season:{mo}:"
+    red = {}
+    for k, e in earned.items():  # Punkte-Stufen auf den neuen Wert
+        if not k.startswith(pre) or k.count(":") != 3:
+            continue
+        art, val = season_reward(int(k.split(":")[-1]))
+        val = val if art == "punkte" else 0  # (z. B. Stufe 2: in Version 2 kurz 10 ⭐, jetzt wieder ein Pack)
+        if e["p"] > val:
+            red.setdefault(e["u"], []).append((k, e["p"] - val))
+    for u, lst in red.items():  # ganz zurückholen – der Kontostand darf dabei auch unter 0 gehen
+        taken = 0
+        for k, d in sorted(lst):
+            earned[k]["p"] -= d
+            earned[k]["txt"] += " (angepasst)"
+            taken += d
+        if taken:
+            bal[u] = bal.get(u, 0) - taken
+            log["punkte"][u] = taken
+    moves = L.get("cardmoves", {})
+    for k in [k for k in spent if k.startswith(pre) and k.count(":") == 3]:
+        s = spent[k]
+        art, _v = season_reward(int(k.split(":")[-1]))
+        if s.get("grant") != "season" or s.get("item") != "pack" or art == "pack":
+            continue
+        mine = {c.rstrip("*") for c in s.get("cards") or []}
+        used = any(m.get("u") == s["u"] and str(m.get("card", "")).rstrip("*") in mine for m in moves.values())  # Karte daraus schon weitergegeben → Pack bleibt
+        if used:
+            log["packs_bleiben"].append(k)
+            continue
+        del spent[k]
+        log["packs"].append(k)
+    fix[mo] = log
+    print(f"  🎟️ Season {mo} angepasst: {sum(log['punkte'].values())} Punkte zurückgeholt, {len(log['packs'])} Packs weggenommen, {len(log['packs_bleiben'])} Packs bleiben (schon benutzt)")
+
+
 def _season(D, L, servers, today, earned, spent, bal, owned, cset, now):
     """🎟️ Season-Pass des aktuellen Monats: XP aus dem Punkte-Kassenbuch + Spielzeit, 30 Stufen, Belohnungen werden automatisch gutgeschrieben."""
     start = max(today, SEASON_START).replace(day=1)
@@ -708,26 +764,33 @@ def _season(D, L, servers, today, earned, spent, bal, owned, cset, now):
                 for u, _v in m["rk"]:
                     xp[u] = xp.get(u, 0) + SEASON_XP_BOSS_DABEI
     lvl = {u: min(SEASON_STUFEN, x // SEASON_XP_STUFE) for u, x in xp.items()}
+    if not upcoming:
+        _season_fix(L, mo, earned, spent, bal)
     ym = mo.replace("-", "")
     rew = []
     for i in range(1, SEASON_STUFEN + 1):
         art, val = season_reward(i)
         label = {"punkte": f"⭐ {val} Punkte", "pack": "🃏 Kartenpack", "pack_gold": "✨ Gold-Pack", "titel": f"🏷️ Titel „{t10} {start.year}“",
-                 "rahmen": f"🖼️ {em} Season-Rahmen", "champion": f"👑 Titel „{t30} {start.year}“ + Gold-Pack"}[art]
+                 "rahmen": f"🖼️ {em} Season-Rahmen", "effekt": f"✨ {em} Season-Glanz für deinen Namen",
+                 "champion": f"👑 Titel „{t30} {start.year}“ + Gold-Pack + Champion-Karte"}[art]
         rew.append({"lvl": i, "art": art, "label": label})
         for u, lv in lvl.items():
             if lv < i:
                 continue
             key = f"season:{mo}:{u}:{i}"
+            if art == "champion":  # 👑 Champion-Karte (Sonderkarte, nur für Stufe 30)
+                L.setdefault("cardgrant", {}).setdefault(f"champ:{mo}:{u}", {"u": u, "card": f"champ-{ym}|x", "t": now, "item": "champ"})
             if art == "punkte":
-                if key not in earned:
+                if key not in earned and key not in spent:  # (früher war hier evtl. ein Pack – dann keine Punkte extra)
                     earned[key] = {"u": u, "p": val, "txt": f"{nm} Stufe {i}", "t": now}
                     bal[u] = bal.get(u, 0) + val
                 continue
+            grants = {"pack": [("pack", True)], "pack_gold": [("pack_gold", True)], "titel": [(f"t_s{ym}a", False)], "rahmen": [(f"r_s{ym}", False)],
+                      "effekt": [(f"e_s{ym}", False)], "champion": [(f"t_s{ym}c", False), ("pack_gold", True)]}[art]
+            if key in spent and spent[key].get("item") != grants[0][0]:  # Stufe hatte früher eine andere Belohnung (z. B. Pack auf 25) → neue zusätzlich
+                key = f"{key}:neu"
             if key in spent:
                 continue
-            grants = {"pack": [("pack", True)], "pack_gold": [("pack_gold", True)], "titel": [(f"t_s{ym}a", False)], "rahmen": [(f"r_s{ym}", False)],
-                      "champion": [(f"t_s{ym}c", False), ("pack_gold", True)]}[art]
             for j, (item, is_pack) in enumerate(grants):
                 kk = key if j == 0 else f"{key}:{j}"
                 spent[kk] = {"u": u, "item": item, "preis": 0, "ok": True, "t": now, "grant": "season"}
@@ -802,8 +865,11 @@ def apply(D, servers, today):
             for i, (u, _v) in enumerate(m["rk"]):
                 L.setdefault("cardgrant", {}).setdefault(f"bosscard:{m['srv']}:{m['week']}:{u}", {"u": u, "card": f"boss-{m['bkey']}|x" + ("*" if i == 0 else ""),
                                                                                                     "t": m.get("day") or _monday(m["week"]).isoformat(), "item": "boss"})
-    for mon, u, game in _tour_winners(D, servers, today):
-        gut(f"tour:{mon}", u, V["turnier"], f"Turnier der Woche gewonnen ({game})")
+    for mon, rk, game in _tour_winners(D, servers, today):
+        gut(f"tour:{mon}", rk[0], V["turnier"], f"Turnier der Woche gewonnen ({game})")
+        if mon >= TOUR_PLATZ_AB.isoformat():
+            for i, u in enumerate(rk[1:3]):
+                gut(f"tourplatz:{mon}:{i + 2}", u, V["turnier_platz"][i], f"Turnier der Woche: Platz {i + 2} ({game})")
 
     # Spieler des Monats (abgeschlossene Monate)
     md = [_jl(D / "data" / sv["key"] / "moddata.json", {}) for sv in servers]

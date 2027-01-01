@@ -1311,7 +1311,7 @@ public class LiveStats implements ModInitializer {
         JsonObject c = cardById(p[0]);
         String nm = c == null ? "?" : c.get("name").getAsString();
         String kind = c != null && c.has("kind") ? c.get("kind").getAsString() : "";
-        String tn = p[1].equals("x") ? (kind.equals("heft") ? "§bSammler" : kind.equals("monat") ? "§3" + c.get("mname").getAsString() : "§4Boss") : TIER_NAME[Math.max(0, java.util.Arrays.asList(TIER).indexOf(p[1]))];
+        String tn = p[1].equals("x") ? (kind.equals("heft") ? "§bSammler" : kind.equals("champ") ? "§6Champion" : kind.equals("monat") ? "§3" + c.get("mname").getAsString() : "§4Boss") : TIER_NAME[Math.max(0, java.util.Arrays.asList(TIER).indexOf(p[1]))];
         return tn + " " + (sh ? "§e✨ " : "§f") + nm;
     }
 
