@@ -633,7 +633,7 @@ def _boss_weeks(D, k):
     return hs
 
 
-def _boss_loot(D, L, servers, rewards):
+def _boss_loot(D, L, servers, rewards, today=None):
     """Nach jeder Boss-Woche: Medaillen für die Top 3 (Gold/Silber/Bronze) und eine Teilnahme-Urkunde für alle anderen, die Schaden gemacht haben.
     Merkt sich alles dauerhaft in points.json → medals (für die Vitrine im Profil) und schreibt docs/data/medals.json."""
     med = L.setdefault("medals", {})
@@ -644,7 +644,7 @@ def _boss_loot(D, L, servers, rewards):
             rk = sorted((h.get("dmg") or {}).items(), key=lambda x: -x[1])
             if key not in med and rk:
                 med[key] = {"srv": k, "week": h["week"], "boss": h.get("name", "Boss"), "emoji": h.get("emoji", "👹"), "bkey": h.get("key", ""),
-                            "won": bool(h.get("defeated")), "rk": rk, "day": str(h.get("defeated") or "")[:10] or None}
+                            "won": bool(h.get("defeated")), "rk": rk, "day": (today.isoformat() if today and h.get("defeated") else None)}  # Tag, an dem es die Belohnung gab
             m = med.get(key)
             if not m:
                 continue
@@ -790,7 +790,7 @@ def apply(D, servers, today):
             if h.get("killer"):
                 gut(f"bosskill:{k}:{h['week']}", h["killer"], V["boss_kill"], f"Letzter Treffer gegen {h.get('name', 'den Boss')}")
     _quest_rewards(D, servers, gut, rewards, today, L)
-    _boss_loot(D, L, servers, rewards)
+    _boss_loot(D, L, servers, rewards, today)
     for m in L.get("medals", {}).values():  # 👹 Boss-Karten: jeder, der beim besiegten Boss mitgemacht hat; der Beste bekommt die Glitzer-Version
         if m.get("won") and m.get("bkey"):
             for i, (u, _v) in enumerate(m["rk"]):
