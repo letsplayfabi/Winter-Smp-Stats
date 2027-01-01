@@ -139,7 +139,7 @@ public class LiveStats implements ModInitializer {
         EX.scheduleWithFixedDelay(LiveStats::tick, 2, 2, TimeUnit.SECONDS);
         if (cfg.commands) {
             EX.scheduleWithFixedDelay(LiveStats::bossTick, 20, 5, TimeUnit.SECONDS);
-            EX.scheduleWithFixedDelay(LiveStats::linkPoll, 15, 10, TimeUnit.SECONDS); // nur wenn jemand verbunden ist; 10 s schont das ntfy.sh-Limit
+            linkStart(); // 🔗 Befehle von der Seite: eine offene Leitung zu ntfy.sh, nur solange jemand verbunden ist
             EX.scheduleWithFixedDelay(LiveStats::rewardTick, 30, 30, TimeUnit.SECONDS);
             EX.scheduleWithFixedDelay(LiveStats::questTick, 60, 120, TimeUnit.SECONDS);
         }
@@ -260,7 +260,7 @@ public class LiveStats implements ModInitializer {
         if (cmd.equals("statistik")) return statistik(arg, uuid);
         if (cmd.equals("season")) return seasonCmd(uuid);
         if (cmd.equals("discord")) return discordCmd(arg, uuid, name);
-        if (cmd.equals("boss")) return bossCmd(uuid);
+        if (cmd.equals("boss")) return bossCmd(uuid, arg);
         if (cmd.equals("banner")) return banner(arg, uuid, name);
         if (cmd.equals("rekord")) return rekord(arg, uuid, name);
         if (cmd.equals("vote")) return vote(arg, uuid, name);
@@ -274,7 +274,7 @@ public class LiveStats implements ModInitializer {
         if (cmd.equals("hilfe")) {
             out.add("§6§l❓ Befehle §r§7– die wichtigsten:");
             out.add("§e📊 §f/statistik [Name] §7· §f/seen <Name> §7· §f/serie §7· §f/challenge §7· §f/bingo");
-            out.add("§e📜 §f/quests §7· §f/season §7· §f/boss");
+            out.add("§e📜 §f/quests §7· §f/season §7· §f/boss §7· §f/boss leiste aus§7/§fan");
             out.add("§e⭐ §f/punkte §7· §f/shop §7· §f/kaufen <id> §7· §f/titel /farbe /rahmen /effekt /design <id> §7· §f/banner §7· §f/schenken");
             out.add("§e🃏 §f/karte §7· §f/karte gib §7· §f/karte tausch §7· §f/karte duell §7· §f/kaufen pack");
             out.add("§e⚖ §f/verkaufen <Preis> §7· §f/boerse §7· §f/suche §7· §f/liefern <Nr>");
@@ -1194,7 +1194,9 @@ public class LiveStats implements ModInitializer {
         if (a[0].equalsIgnoreCase("tausch")) return tausch(arg.trim().substring(6), uuid, name);
         if (a[0].equalsIgnoreCase("duell")) return duell(arg.trim().substring(5), uuid, name);
         Map<String, Integer> mine = myCards(uuid);
-        int total = siteCards.getAsJsonArray("set").size() * 4 + specials().size();
+        int total = 0; // alte Karten („alt“: z. B. nur Chill) zählen nicht zum Album – wer sie hat, sieht sie trotzdem
+        for (JsonElement e : siteCards.getAsJsonArray("set")) if (!e.getAsJsonObject().has("alt")) total += 4;
+        for (JsonElement e : specials()) if (!e.getAsJsonObject().has("alt")) total++;
         if (a[0].isEmpty() || (!a[0].equalsIgnoreCase("gib") && !a[0].equalsIgnoreCase("verkaufen"))) {
             List<String> have = new ArrayList<>();
             int uniq = 0;
@@ -1205,7 +1207,7 @@ public class LiveStats implements ModInitializer {
                 for (int t = 0; t < 4; t++) {
                     int n1 = mine.getOrDefault(u + "|" + TIER[t], 0), n2 = mine.getOrDefault(u + "|" + TIER[t] + "*", 0);
                     if (n1 + n2 <= 0) continue;
-                    uniq++;
+                    if (!c.has("alt")) uniq++;
                     parts.add(TIER_NAME[t] + (n2 > 0 ? "§e✨" : "") + (n1 + n2 > 1 ? "§7×" + (n1 + n2) : ""));
                 }
                 if (!parts.isEmpty()) have.add("§f" + c.get("name").getAsString() + ": " + String.join(" ", parts));
@@ -1214,7 +1216,7 @@ public class LiveStats implements ModInitializer {
                 String u = e.getAsJsonObject().get("u").getAsString();
                 int n1 = mine.getOrDefault(u + "|x", 0), n2 = mine.getOrDefault(u + "|x*", 0);
                 if (n1 + n2 <= 0) continue;
-                uniq++;
+                if (!e.getAsJsonObject().has("alt")) uniq++;
                 have.add(cardLabel(u + "|x" + (n2 > 0 ? "*" : "")) + (n1 + n2 > 1 ? " §7×" + (n1 + n2) : ""));
             }
             out.add("§6§l🃏 Deine Sammlung: §r§e" + uniq + " / " + total + " §7Karten");
@@ -1490,10 +1492,20 @@ public class LiveStats implements ModInitializer {
         String k = normKey(key);
         boolean sh = k.endsWith("*");
         String[] p = k.replace("*", "").split("\\|");
-        JsonObject c = cardById(p[0]), bon = obj(siteCards, "bonus");
+        JsonObject c = cardById(p[0]);
         if (c == null) return 0;
-        int b = !p[1].equals("x") && bon != null && bon.has(p[1]) ? bon.get(p[1]).getAsInt() : 0;
-        return Math.min(99, c.getAsJsonArray("st").get(stat).getAsInt() + b) + (sh ? 1 : 0);
+        return tierValue(c.getAsJsonArray("st").get(stat).getAsInt(), p.length > 1 ? p[1] : "b") + (sh ? 1 : 0);
+    }
+
+    /** Wert einer Version: Grundwert ÷ Teiler, höchstens Max (cards.json → "stufe", z. B. Bronze ÷ 1,4 max 70). Sonderkarten („x“) bleiben. */
+    static int tierValue(int v, String tier) {
+        JsonObject stu = obj(siteCards, "stufe"), bon = obj(siteCards, "bonus");
+        if (stu != null && stu.has(tier)) {
+            JsonArray a = stu.getAsJsonArray(tier);
+            return (int) Math.min(a.get(1).getAsDouble(), Math.round(v / a.get(0).getAsDouble()));
+        }
+        if (bon != null && bon.has(tier)) return Math.min(99, v + bon.get(tier).getAsInt()); // alte cards.json
+        return v;
     }
 
     static final String[] STAT_NAME = {"Kampf", "Abbau", "Erkunden", "Ausdauer", "Schätze", "Überleben"};
@@ -1658,7 +1670,7 @@ public class LiveStats implements ModInitializer {
                     if (bossBar == null) bossBar = Compat.bossCreate();
                     boolean healing = b.has("healing") && b.get("healing").getAsBoolean() && b.has("total") && tot <= b.get("total").getAsLong();
                     String title = dead ? "☠ " + nm + " besiegt! Belohnung kommt am Montag" : nm + " – " + num(Math.max(0, hp - tot)) + " / " + num(hp) + " HP" + (healing ? " ✚ regeneriert sich!" : "");
-                    Compat.bossSync(s, bossBar, title, dead ? 1f : (float) Math.max(0, Math.min(1, (hp - tot) / (double) hp)), dead);
+                    Compat.bossSync(s, bossBar, title, dead ? 1f : (float) Math.max(0, Math.min(1, (hp - tot) / (double) hp)), dead, bossHidden());
                     String wk = b.get("week").getAsString();
                     if (dead && !b.has("defeated") && !wk.equals(bossDeadSaid)) {
                         bossDeadSaid = wk;
@@ -1674,7 +1686,52 @@ public class LiveStats implements ModInitializer {
         }
     }
 
-    static List<String> bossCmd(String uuid) {
+    // Wer die Boss-Leiste oben nicht sehen will: /boss leiste aus (pro Spieler, bleibt nach Neustart gespeichert)
+    static final Path BOSSBAR_OFF = FabricLoader.getInstance().getConfigDir().resolve("livestats-bossbar.json");
+    static volatile java.util.Set<String> bossHide;
+
+    static java.util.Set<String> bossHidden() {
+        java.util.Set<String> h = bossHide;
+        if (h != null) return h;
+        h = ConcurrentHashMap.newKeySet();
+        try {
+            if (Files.exists(BOSSBAR_OFF)) for (JsonElement e : JsonParser.parseString(Files.readString(BOSSBAR_OFF)).getAsJsonArray()) h.add(e.getAsString());
+        } catch (Exception e) {
+            LOG.warn("Boss-Leiste (ausgeblendet): {}", e.toString());
+        }
+        bossHide = h;
+        return h;
+    }
+
+    static List<String> bossBarCmd(String uuid, String a) {
+        List<String> out = new ArrayList<>();
+        java.util.Set<String> h = bossHidden();
+        boolean hide = a.matches("aus|ausblenden|weg|off|verstecken|versteckt") || (a.isEmpty() && !h.contains(uuid));
+        if (!hide && !a.isEmpty() && !a.matches("an|ein|einblenden|on|zeigen|anzeigen")) {
+            out.add("§7So geht's: §f/boss leiste aus §7oder §f/boss leiste an");
+            return out;
+        }
+        if (hide) h.add(uuid); else h.remove(uuid);
+        try {
+            JsonArray arr = new JsonArray();
+            for (String u : h) arr.add(u);
+            Files.writeString(BOSSBAR_OFF, arr.toString());
+        } catch (Exception e) {
+            LOG.warn("Boss-Leiste speichern: {}", e.toString());
+        }
+        Object bb = bossBar;
+        if (bb != null && server != null && cfg.bossBar && bossOn()) Compat.bossPlayers(server, bb, h); // sofort, nicht erst beim nächsten Takt
+        if (hide) {
+            out.add("§7✔ Boss-Leiste ausgeblendet. §8(Dein Schaden zählt trotzdem.)");
+            out.add("§7Wieder anzeigen: §f/boss leiste an §7· Stand jederzeit mit §f/boss");
+        } else out.add("§a✔ Boss-Leiste wird wieder angezeigt.");
+        return out;
+    }
+
+    static List<String> bossCmd(String uuid, String arg) {
+        String a = arg.trim().toLowerCase(java.util.Locale.ROOT);
+        if (a.matches("(leiste|bar|bossbar|balken)(\\s+.*)?")) return bossBarCmd(uuid, a.replaceFirst("^\\S+\\s*", ""));
+        if (a.matches("aus|ausblenden|an|ein|einblenden")) return bossBarCmd(uuid, a);
         List<String> out = new ArrayList<>();
         if (!bossOn()) { EX.execute(LiveStats::loadSite); out.add("§7Gerade gibt es keinen Community-Boss (oder er lädt noch)."); return out; }
         JsonObject b = siteBoss;
@@ -1695,6 +1752,7 @@ public class LiveStats implements ModInitializer {
             out.add(" " + med[i] + " §f" + n + " §7– " + num(top.get(i).getValue()));
         }
         out.add(dead ? "§eBelohnung gibt's am Montag." : "§7Jeder Schlag zählt – bis Sonntag muss er fallen!");
+        out.add(bossHidden().contains(uuid) ? "§8Leiste oben ist ausgeblendet – anzeigen: /boss leiste an" : "§8Leiste oben ausblenden: /boss leiste aus");
         return out;
     }
 
@@ -1759,6 +1817,7 @@ public class LiveStats implements ModInitializer {
             out.add("§a✔ Die Seite ist nicht mehr mit dir verbunden.");
             return out;
         }
+        if (a.equals("STATUS")) return linkStatus(uuid);
         String site = siteUrl();
         if (!a.matches("[A-Z0-9]{6,10}")) {
             out.add("§6§l🔗 Seite verbinden");
@@ -1790,11 +1849,13 @@ public class LiveStats implements ModInitializer {
         msg.addProperty("exp", exp);
         msg.addProperty("srv", siteKey);
         String url = cfg.linkServer.replaceAll("/+$", "") + "/" + topic + "-l-" + a;
-        EX.execute(() -> {
+        LX.execute(() -> {
             try {
                 post(url, msg.toString());
+                LOG.info("Seite verbunden: {} (3 Stunden)", name);
             } catch (Exception e) {
                 LOG.warn("Verbinden: {}", e.toString());
+                linkLastErr = "Verbinden: " + e;
                 Object p = Compat.onlinePlayer(server, uuid);
                 if (p != null) Compat.tell(p, "§cDie Verbindung zur Seite hat nicht geklappt – versuch es gleich nochmal.");
             }
@@ -1803,70 +1864,244 @@ public class LiveStats implements ModInitializer {
         return out;
     }
 
-    /** Holt signierte Befehle von der Seite (nur wenn jemand verbunden ist) und führt sie im Server-Thread aus. */
-    static void linkPoll() {
-        try {
-            MinecraftServer s = server;
-            String topic = linkTopic();
-            if (s == null || topic == null || !cfg.webLink || sessions().size() == 0) return;
-            String base = cfg.linkServer.replaceAll("/+$", "") + "/" + topic;
-            String since = linkLastId != null ? linkLastId : "2m";
-            HttpResponse<String> r = HTTP.send(HttpRequest.newBuilder(URI.create(base + "-c/json?poll=1&since=" + since)).timeout(Duration.ofSeconds(20))
-                    .header("User-Agent", "livestats").GET().build(), HttpResponse.BodyHandlers.ofString());
-            if (r.statusCode() != 200) return;
-            for (String line : r.body().split("\n")) {
-                if (line.isBlank()) continue;
-                JsonObject ev = JsonParser.parseString(line).getAsJsonObject();
-                if (ev.has("id")) linkLastId = ev.get("id").getAsString();
-                if (!ev.has("event") || !ev.get("event").getAsString().equals("message") || !ev.has("message")) continue;
-                try {
-                    handleWeb(s, base, JsonParser.parseString(ev.get("message").getAsString()).getAsJsonObject());
-                } catch (Exception e) {
-                    LOG.warn("Seiten-Befehl ignoriert: {}", e.toString());
+    // Befehle von der Seite kommen über EINE offene Leitung (ntfy.sh „/json“-Stream) – sofort und ohne das Anfrage-Limit
+    // von ntfy.sh zu belasten (früher: Abfrage alle 10 s → konnte nach einiger Zeit „429 zu viele Anfragen“ auslösen,
+    // dann kamen Käufe von der Seite nie an). Läuft nur, solange jemand verbunden ist. Alles Wichtige steht im Server-Log
+    // („Seiten-Verbindung …“, „Seite: /kaufen …“) und im Spiel unter /verbinden status.
+    static final ScheduledExecutorService LX = Executors.newSingleThreadScheduledExecutor(r -> {
+        Thread t = new Thread(r, "livestats-link");
+        t.setDaemon(true);
+        return t;
+    });
+    static volatile Thread linkThread;
+    static volatile long linkLastLine = 0, linkOpenSince = 0, linkCmdT = 0, linkLastIdT = 0;
+    static volatile String linkState = "startet", linkLastErr = "", linkCmdText = "";
+    static final Map<String, Long> LINK_SAID = new ConcurrentHashMap<>();
+
+    static void linkStart() {
+        Thread t = new Thread(LiveStats::linkLoop, "livestats-link-in");
+        t.setDaemon(true);
+        linkThread = t;
+        t.start();
+        LX.scheduleWithFixedDelay(() -> { // Wachhund: ntfy.sh schickt alle 45 s ein Lebenszeichen – kommt 2 Minuten nichts, neu verbinden
+            Thread lt = linkThread;
+            if (lt != null && linkOpenSince > 0 && System.currentTimeMillis() - linkLastLine > 120_000) {
+                linkLastErr = "Leitung hing – neu verbunden";
+                lt.interrupt();
+            }
+        }, 30, 30, TimeUnit.SECONDS);
+    }
+
+    static void linkLoop() {
+        int fails = 0;
+        boolean said = false;
+        while (true) {
+            long wait = 3000;
+            try {
+                MinecraftServer s = server;
+                String topic = linkTopic();
+                if (s == null || topic == null || !cfg.webLink || sessions().size() == 0) {
+                    linkState = !cfg.webLink ? "ausgeschaltet" : topic == null ? "wartet auf die Seiten-Daten" : "niemand verbunden";
+                    Thread.sleep(5000);
+                    continue;
+                }
+                String base = cfg.linkServer.replaceAll("/+$", "") + "/" + topic;
+                String since = linkLastId != null && System.currentTimeMillis() - linkLastIdT < 600_000 ? linkLastId : "1m"; // alte IDs kennt ntfy.sh evtl. nicht mehr
+                linkState = "verbindet …";
+                linkLastLine = System.currentTimeMillis();
+                linkOpenSince = linkLastLine;
+                HttpResponse<java.io.InputStream> r = HTTP.send(HttpRequest.newBuilder(URI.create(base + "-c/json?since=" + since))
+                        .header("User-Agent", "livestats").GET().build(), HttpResponse.BodyHandlers.ofInputStream());
+                if (r.statusCode() != 200) {
+                    r.body().close();
+                    linkOpenSince = 0;
+                    fails++;
+                    int sc = r.statusCode();
+                    linkLastErr = "ntfy.sh antwortet HTTP " + sc + (sc == 429 ? " (zu viele Anfragen von dieser Server-Adresse)" : "");
+                    linkState = "Fehler – neuer Versuch gleich";
+                    LOG.warn("Seiten-Verbindung: {}", linkLastErr);
+                    long ra = r.headers().firstValueAsLong("Retry-After").orElse(0);
+                    wait = sc == 429 ? Math.max(60_000, ra * 1000) : Math.min(60_000, 5000L * fails);
+                } else {
+                    if (!said || fails > 0) LOG.info("Seiten-Verbindung offen (Kanal …{}) – Befehle von der Seite kommen jetzt sofort an", topic.substring(Math.max(0, topic.length() - 4)));
+                    said = true;
+                    fails = 0;
+                    linkState = "offen";
+                    try (java.io.BufferedReader in = new java.io.BufferedReader(new java.io.InputStreamReader(r.body(), java.nio.charset.StandardCharsets.UTF_8))) {
+                        String line;
+                        while ((line = in.readLine()) != null) {
+                            linkLastLine = System.currentTimeMillis();
+                            if (!line.isBlank()) linkEvent(s, base, line);
+                            if (server != s || !cfg.webLink || sessions().size() == 0) break; // niemand mehr verbunden → Leitung zu
+                        }
+                    }
+                    linkState = "getrennt – verbindet neu";
+                }
+            } catch (InterruptedException e) {
+                // Wachhund → gleich neu verbinden
+            } catch (Throwable t) {
+                if (!Thread.currentThread().isInterrupted()) {
+                    fails++;
+                    linkLastErr = t.toString();
+                    linkState = "Fehler – neuer Versuch gleich";
+                    LOG.warn("Seiten-Verbindung: {}", t.toString());
+                    wait = Math.min(60_000, 5000L * fails);
                 }
             }
-        } catch (Throwable t) {
-            LOG.warn("Seiten-Verbindung: {}", t.toString());
+            linkOpenSince = 0;
+            Thread.interrupted();
+            try {
+                Thread.sleep(wait);
+            } catch (InterruptedException ignored) {
+                Thread.interrupted();
+            }
         }
     }
 
-    static void handleWeb(MinecraftServer s, String base, JsonObject m) throws Exception {
-        String sid = m.get("sid").getAsString(), n = m.get("n").getAsString(), cmd = m.get("cmd").getAsString(), arg = m.has("arg") ? m.get("arg").getAsString() : "";
-        long t = m.get("t").getAsLong(), now = System.currentTimeMillis();
-        JsonObject se = obj(sessions(), sid);
-        if (se == null || se.get("exp").getAsLong() < now || Math.abs(now - t) > 300_000 || !WEB_CMDS.contains(cmd) || NONCES.containsKey(sid + n)) return;
-        if (!hmac(se.get("key").getAsString(), sid + "|" + n + "|" + t + "|" + cmd + "|" + arg).equals(m.get("mac").getAsString())) return;
-        NONCES.put(sid + n, now);
-        NONCES.values().removeIf(x -> x < now - 900_000);
-        String u = se.get("u").getAsString(), name = se.get("name").getAsString();
-        s.execute(() -> {
-            List<String> lines;
-            try {
-                lastDuel = null;
-                lines = cmd.equals("ping") ? List.of("§a✔ Verbunden mit " + cfg.serverName) : command(cmd, arg, u, name, Compat.onlinePlayer(s, u), new double[]{0, 0, 0}, "overworld");
-            } catch (Throwable e) {
-                lines = List.of("§cFehler: " + e);
-            }
-            JsonObject rep = new JsonObject();
-            rep.addProperty("n", n);
-            if (lastDuel != null) { rep.add("duel", lastDuel); lastDuel = null; }
-            JsonArray L = new JsonArray();
-            for (String l : lines) L.add(l.replaceAll("§.", ""));
-            rep.add("lines", L);
-            try {
-                rep.addProperty("bal", siteShop != null && siteStats != null ? balance(u) : -1);
-            } catch (Throwable ignored) {
-            }
-            Object op = Compat.onlinePlayer(s, u);
-            if (op != null && !cmd.equals("ping") && !cmd.equals("punkte")) Compat.tell(op, "§8[Seite] §7/" + cmd + " " + arg);
-            EX.execute(() -> {
+    static void linkEvent(MinecraftServer s, String base, String line) {
+        try {
+            JsonObject ev = JsonParser.parseString(line).getAsJsonObject();
+            if (!ev.has("event") || !ev.get("event").getAsString().equals("message") || !ev.has("message")) return; // open / keepalive
+            if (ev.has("id")) { linkLastId = ev.get("id").getAsString(); linkLastIdT = System.currentTimeMillis(); }
+            long age = ev.has("time") ? System.currentTimeMillis() / 1000 - ev.get("time").getAsLong() : 0;
+            handleWeb(s, base, JsonParser.parseString(ev.get("message").getAsString()).getAsJsonObject(), age);
+        } catch (Exception e) {
+            LOG.warn("Seiten-Befehl ignoriert: {}", e.toString());
+        }
+    }
+
+    /** Antwort an die Seite (eigener Faden, 1 neuer Versuch). */
+    static void linkReply(String base, String sid, JsonObject rep) {
+        LX.execute(() -> {
+            for (int i = 0; i < 2; i++) {
                 try {
                     post(base + "-r-" + sid, rep.toString());
+                    return;
                 } catch (Exception e) {
+                    linkLastErr = "Antwort an die Seite: " + e;
                     LOG.warn("Antwort an die Seite: {}", e.toString());
+                    try {
+                        Thread.sleep(3000);
+                    } catch (InterruptedException ignored) {
+                        return;
+                    }
                 }
-            });
+            }
         });
+    }
+
+    static void linkError(String base, String sid, String n, String err, String text) {
+        JsonObject rep = new JsonObject();
+        rep.addProperty("n", n);
+        rep.addProperty("err", err);
+        JsonArray L = new JsonArray();
+        L.add(text);
+        rep.add("lines", L);
+        linkReply(base, sid, rep);
+    }
+
+    static void handleWeb(MinecraftServer s, String base, JsonObject m, long age) throws Exception {
+        String sid = m.get("sid").getAsString(), n = m.get("n").getAsString(), cmd = m.get("cmd").getAsString(), arg = m.has("arg") ? m.get("arg").getAsString() : "";
+        long t = m.get("t").getAsLong(), now = System.currentTimeMillis();
+        if (!sid.matches("[0-9a-f]{6,32}") || !n.matches("[0-9a-z]{1,16}")) return;
+        if (NONCES.containsKey(sid + n)) return; // schon erledigt (kommt nach einem Neuverbinden manchmal doppelt)
+        if (age > 45) { // Die Seite wartet höchstens 35 s – so alte Befehle NICHT mehr ausführen (sonst doppelte Käufe nach „Keine Antwort“)
+            NONCES.put(sid + n, now);
+            LOG.info("Seiten-Befehl /{} übersprungen (schon {} s alt)", cmd, age);
+            return;
+        }
+        JsonObject se = obj(sessions(), sid);
+        if (se == null) { // unbekannte Verbindung (z. B. andere Welt/Server neu aufgesetzt) – höchstens alle 20 s antworten
+            LOG.info("Seiten-Befehl /{} abgelehnt: unbekannte Verbindung", cmd);
+            Long said = LINK_SAID.get(sid);
+            if (said == null || now - said > 20_000) {
+                LINK_SAID.put(sid, now);
+                linkError(base, sid, n, "session", "Diese Verbindung kennt der Server nicht (mehr). Bitte neu verbinden: /verbinden <Code>");
+            }
+            return;
+        }
+        if (!hmac(se.get("key").getAsString(), sid + "|" + n + "|" + t + "|" + cmd + "|" + arg).equals(m.get("mac").getAsString())) {
+            LOG.info("Seiten-Befehl /{} abgelehnt: falsche Unterschrift", cmd);
+            Long said = LINK_SAID.get(sid);
+            if (said == null || now - said > 20_000) {
+                LINK_SAID.put(sid, now);
+                linkError(base, sid, n, "sig", "Die Verbindung passt nicht mehr. Bitte neu verbinden: /verbinden <Code>");
+            }
+            return;
+        }
+        NONCES.put(sid + n, now);
+        NONCES.values().removeIf(x -> x < now - 900_000);
+        String name = se.get("name").getAsString(), u = se.get("u").getAsString();
+        if (se.get("exp").getAsLong() < now) {
+            LOG.info("Seiten-Befehl /{} von {} abgelehnt: Verbindung abgelaufen", cmd, name);
+            linkError(base, sid, n, "expired", "Deine Verbindung ist abgelaufen (3 Stunden). Bitte neu verbinden.");
+            return;
+        }
+        if (Math.abs(now - t) > 300_000) {
+            long min = Math.round((t - now) / 60000.0);
+            LOG.info("Seiten-Befehl /{} von {} abgelehnt: Uhr des Geräts geht {} min falsch", cmd, name, min);
+            linkError(base, sid, n, "time", "Die Uhr auf deinem Gerät geht " + Math.abs(min) + " Minuten " + (min > 0 ? "vor" : "nach") + ". Stell Datum/Uhrzeit auf „automatisch“ und versuch es nochmal.");
+            return;
+        }
+        if (!WEB_CMDS.contains(cmd)) {
+            linkError(base, sid, n, "cmd", "/" + cmd + " geht nur im Spiel.");
+            return;
+        }
+        LOG.info("Seite: /{} {} von {}", cmd, arg, name);
+        linkCmdT = now;
+        linkCmdText = "/" + cmd + " " + arg + " von " + name;
+        s.execute(() -> {
+            JsonObject rep = new JsonObject();
+            rep.addProperty("n", n);
+            try {
+                List<String> lines;
+                try {
+                    lastDuel = null;
+                    lines = cmd.equals("ping") ? List.of("§a✔ Verbunden mit " + cfg.serverName) : command(cmd, arg, u, name, Compat.onlinePlayer(s, u), new double[]{0, 0, 0}, "overworld");
+                } catch (Throwable e) {
+                    LOG.warn("Seiten-Befehl /{}: {}", cmd, e.toString());
+                    lines = List.of("§cFehler: " + e);
+                }
+                if (lastDuel != null) { rep.add("duel", lastDuel); lastDuel = null; }
+                JsonArray L = new JsonArray();
+                for (String l : lines) L.add(l.replaceAll("§.", ""));
+                rep.add("lines", L);
+                try {
+                    rep.addProperty("bal", siteShop != null && siteStats != null ? balance(u) : -1);
+                } catch (Throwable ignored) {
+                }
+                try {
+                    Object op = Compat.onlinePlayer(s, u);
+                    if (op != null && !cmd.equals("ping") && !cmd.equals("punkte")) Compat.tell(op, "§8[Seite] §7/" + cmd + " " + arg);
+                } catch (Throwable ignored) {
+                }
+            } catch (Throwable e) {
+                LOG.warn("Seiten-Befehl /{}: {}", cmd, e.toString());
+            } finally {
+                if (!rep.has("lines")) { JsonArray L = new JsonArray(); L.add("Fehler beim Ausführen – siehe Server-Log."); rep.add("lines", L); }
+                linkReply(base, sid, rep); // immer antworten – sonst wartet die Seite umsonst
+            }
+        });
+    }
+
+    /** /verbinden status – zeigt, ob die Leitung zur Seite steht (zum Fehlersuchen). */
+    static List<String> linkStatus(String uuid) {
+        List<String> out = new ArrayList<>();
+        long now = System.currentTimeMillis();
+        out.add("§6§l🔗 Seiten-Verbindung");
+        out.add("§7Leitung: " + ("offen".equals(linkState) ? "§a● offen" : "§e" + linkState) + (linkOpenSince > 0 && "offen".equals(linkState) ? " §8(seit " + Math.max(0, (now - linkOpenSince) / 60000) + " min)" : ""));
+        JsonObject ss = sessions();
+        int mine = 0;
+        long exp = 0;
+        for (String k : ss.keySet()) {
+            JsonObject o = ss.getAsJsonObject(k);
+            if (o.get("u").getAsString().equals(uuid) && o.get("exp").getAsLong() > now) { mine++; exp = Math.max(exp, o.get("exp").getAsLong()); }
+        }
+        out.add("§7Verbundene Geräte: §f" + ss.size() + (mine > 0 ? " §7(du: noch " + (exp - now) / 60000 + " min)" : " §7(du: §cnicht verbunden§7)"));
+        out.add("§7Letzter Befehl von der Seite: " + (linkCmdT > 0 ? "§f" + linkCmdText + " §8(vor " + (now - linkCmdT) / 60000 + " min)" : "§8noch keiner"));
+        if (!linkLastErr.isEmpty()) out.add("§7Letztes Problem: §c" + linkLastErr);
+        if (linkTopic() == null) out.add("§cDie Seiten-Daten (link.json) fehlen noch – kommt nach dem nächsten Seiten-Update.");
+        return out;
     }
 
     // ---------- 🎁 Belohnungs-Items (Medaillen, Urkunden, Monats-Stempel, Sammelheft) aus data/rewards.json ----------
@@ -2045,7 +2280,7 @@ public class LiveStats implements ModInitializer {
         if (sh != null && sh.has("bal")) out.add("§7⭐ Punkte: §e" + sh.get("bal").getAsInt());
         if (siteCards != null) for (JsonElement e : siteCards.getAsJsonArray("set")) {
             JsonObject c = e.getAsJsonObject();
-            if (c.get("u").getAsString().equals(u)) out.add("§7🃏 Spielerkarte: §fGesamtwert " + c.get("ovr").getAsInt() + " §7(" + c.get("pos").getAsString() + ")");
+            if (c.get("u").getAsString().equals(u) && !c.has("alt")) out.add("§7🃏 Spielerkarte: §fGesamtwert " + tierValue(c.get("ovr").getAsInt(), "b") + " §7(Bronze) bis §f" + tierValue(c.get("ovr").getAsInt(), "h") + " §7(Holo) · " + c.get("pos").getAsString());
         }
         JsonObject se = siteSeason;
         if (se != null && obj(se, "xp") != null && se.getAsJsonObject("xp").has(u)) {
@@ -2675,14 +2910,20 @@ final class Compat {
         return new ServerBossEvent(java.util.UUID.randomUUID(), Component.literal("Boss"), BossEvent.BossBarColor.RED, BossEvent.BossBarOverlay.NOTCHED_10);
     }
 
-    static void bossSync(Object server, Object bar, String title, float progress, boolean dead) {
+    static void bossSync(Object server, Object bar, String title, float progress, boolean dead, java.util.Set<String> hide) {
         ServerBossEvent b = (ServerBossEvent) bar;
         b.setName(Component.literal(title));
         b.setProgress(progress);
         b.setColor(dead ? BossEvent.BossBarColor.GREEN : BossEvent.BossBarColor.RED);
+        bossPlayers(server, bar, hide);
+    }
+
+    /** Leiste für alle Online-Spieler – außer denen, die sie mit /boss leiste aus ausgeblendet haben. */
+    static void bossPlayers(Object server, Object bar, java.util.Set<String> hide) {
+        ServerBossEvent b = (ServerBossEvent) bar;
         List<ServerPlayer> online = ((MinecraftServer) server).getPlayerList().getPlayers();
-        for (ServerPlayer p : new ArrayList<>(b.getPlayers())) if (!online.contains(p)) b.removePlayer(p);
-        for (ServerPlayer p : online) b.addPlayer(p);
+        for (ServerPlayer p : new ArrayList<>(b.getPlayers())) if (!online.contains(p) || hide.contains(p.getStringUUID())) b.removePlayer(p);
+        for (ServerPlayer p : online) if (!hide.contains(p.getStringUUID())) b.addPlayer(p);
     }
 
     static void bossHide(Object bar) {
@@ -3042,14 +3283,20 @@ final class Compat {
         return new ServerBossBar(Text.literal("Boss"), BossBar.Color.RED, BossBar.Style.NOTCHED_10);
     }
 
-    static void bossSync(Object server, Object bar, String title, float progress, boolean dead) {
+    static void bossSync(Object server, Object bar, String title, float progress, boolean dead, java.util.Set<String> hide) {
         ServerBossBar b = (ServerBossBar) bar;
         b.setName(Text.literal(title));
         b.setPercent(progress);
         b.setColor(dead ? BossBar.Color.GREEN : BossBar.Color.RED);
+        bossPlayers(server, bar, hide);
+    }
+
+    /** Leiste für alle Online-Spieler – außer denen, die sie mit /boss leiste aus ausgeblendet haben. */
+    static void bossPlayers(Object server, Object bar, java.util.Set<String> hide) {
+        ServerBossBar b = (ServerBossBar) bar;
         List<ServerPlayerEntity> online = ((MinecraftServer) server).getPlayerManager().getPlayerList();
-        for (ServerPlayerEntity p : new ArrayList<>(b.getPlayers())) if (!online.contains(p)) b.removePlayer(p);
-        for (ServerPlayerEntity p : online) b.addPlayer(p);
+        for (ServerPlayerEntity p : new ArrayList<>(b.getPlayers())) if (!online.contains(p) || hide.contains(p.getUuidAsString())) b.removePlayer(p);
+        for (ServerPlayerEntity p : online) if (!hide.contains(p.getUuidAsString())) b.addPlayer(p);
     }
 
     static void bossHide(Object bar) {

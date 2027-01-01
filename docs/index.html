@@ -843,11 +843,14 @@ async function tourBox(box){if(OV.showTour===false||OV.showRecords===false)retur
 function tourWins(pb,p){if(OV.showTour===false||OV.showRecords===false)return;recLoad().then(()=>{const W=[];for(let i=1;i<=12;i++){const w=tourWeek(-i),r=tourRank(w);if(r[0]&&r[0][0]===p.uuid)W.push(`${gTitle(w.game)} (KW ${w.kw})`)}
   if(W.length){const t=el("p","",pb,"gift");t.style.margin="0 0 12px";t.textContent=`🏆 Turniersieger: ${W.join(" · ")}`;pb.prepend(t)}})}
 // ---------- 🃏 Sammelkarten (data/cards.json von shop.py) – jeder Spieler hat 4 Versionen: Bronze, Silber, Gold, Holo ----------
-let CARDP=null;const cardsLoad=()=>CARDP||(CARDP=fetch("data/cards.json",{cache:"no-cache"}).then(r=>r.ok?r.json():null).catch(()=>{CARDP=null;return null}));
+let CARDP=null;const cardsLoad=()=>CARDP||(CARDP=fetch("data/cards.json",{cache:"no-cache"}).then(r=>r.ok?r.json():null).then(C=>{if(C){
+  // „alt“ = Karten von Spielern, die nicht (mehr) auf Winter spielen: bleiben in der Sammlung, zählen aber nicht zum Album und kommen nicht mehr in Packs
+  C.cur=(C.set||[]).filter(c=>!c.alt);C.alts=new Set([...(C.set||[]),...(C.special||[])].filter(c=>c.alt).map(c=>c.u));
+  C.tot=C.cur.length*4+(C.special||[]).filter(c=>!c.alt).length;C.uniq=o=>new Set(Object.keys(o||{}).map(k=>ckey(k).replace("*","")).filter(k=>!C.alts.has(k.split("|")[0]))).size}return C}).catch(()=>{CARDP=null;return null}));
 const CTIER=[["b","bronze","Bronze"],["s","silber","Silber"],["g","gold","Gold"],["h","holo","Holo"]],CTI=Object.fromEntries(CTIER.map((x,i)=>[x[0],i])),CST=["KMP","ABB","ERK","AUS","SCH","ÜBL"],CSTL=["⚔️ Kampf","⛏️ Abbau","🧭 Erkunden","⏱️ Ausdauer","💎 Schätze","🛡️ Überleben"];
-let CBON={b:0,s:3,g:6,h:10};
+let CSTU={b:[1.4,70],s:[1.3,80],g:[1.2,85],h:[1.1,99]},cval=(v,t)=>{const s=CSTU[t];return s?Math.min(s[1],Math.round(v/s[0])):v};
 const cfind=(C,u)=>(C.set||[]).find(x=>x.u===u)||(C.special||[]).find(x=>x.u===u),ctn=t=>t==="x"?"Sonder":CTIER[CTI[t]][2],ckey=k=>{const sh=k.endsWith("*"),b=sh?k.slice(0,-1):k;return(b.includes("|")?b:b+"|b")+(sh?"*":"")},cparse=k=>{k=ckey(k);const sh=k.endsWith("*"),[u,t]=k.replace("*","").split("|");return{u,t,sh}};
-function cardEl(c,o={}){const sp=!!c.kind,mon=c.kind==="monat",t=sp?"x":(o.t||"b"),[,cls,tn]=sp?[0,c.kind,c.kind==="boss"?"Boss":mon?c.mname.split(" ")[0]:"Sammler"]:CTIER[CTI[t]],B=sp?0:CBON[t]||0,ovr=Math.min(99,c.ovr+B),st=c.st.map(v=>Math.min(99,v+B));
+function cardEl(c,o={}){const sp=!!c.kind,mon=c.kind==="monat",t=sp?"x":(o.t||"b"),[,cls,tn]=sp?[0,c.kind,c.kind==="boss"?"Boss":mon?c.mname.split(" ")[0]:"Sammler"]:CTIER[CTI[t]],ovr=sp?c.ovr:cval(c.ovr,t),st=sp?c.st:c.st.map(v=>cval(v,t));
   const d=el("div","",null,`tc tc-${cls}${o.shiny?" tc-shiny":""}${o.lock?" tc-lock":""}${o.sm?" tc-sm":""}`);if(mon){d.style.setProperty("--mc",c.color||"#7dd3fc");el("span",`${c.emoji||"📅"} ${c.mname.toUpperCase()}`,d,"tcm")}
   const tt=el("div","",d,"tct");el("b",o.lock?"?":String(ovr),tt,"tco");const tq=el("div","",tt,"tcq");el("span",tn,tq,"tcr");el("small",o.lock?"":c.pos,tq,"tcp");
   const im=el("div","",d,"tci");if(sp&&!mon){const pic=c.kind==="boss"?bossPic(c.bkey,c.emoji,o.sm?64:90):el("span",c.emoji);if(c.kind!=="boss"){pic.style.cssText=`font-size:${o.sm?52:72}px;line-height:1;filter:drop-shadow(0 0 10px #fff8)`}if(o.lock&&pic.style)pic.style.filter="brightness(0)";im.append(pic);im.style.alignItems="center"}
@@ -865,8 +868,9 @@ const cOpened=()=>{try{return new Set(JSON.parse(localStorage.getItem("cardsOpen
 function packOpen(list,S,done){let i=0;const o=el("div","",document.body,"pko"),close=()=>{o.remove();document.removeEventListener("keydown",esc);done&&done()},esc=e=>{if(e.key==="Escape")close()};document.addEventListener("keydown",esc);
   const next=()=>{o.replaceChildren();const x=el("button","✕",o,"pkx");x.onclick=close;if(i>=list.length)return close();const P=list[i++],gold=P.item==="pack_gold";
     const op=cOpened();op.add(P.id);try{localStorage.setItem("cardsOpen",JSON.stringify([...op].slice(-300)))}catch{}
-    const spi={boss:["👹 Boss-Belohnung","👹","BOSS-KARTE"," boss"],heft:["🏆 Sammelheft voll!","📒","SAMMLER-KARTE"," gold"],monat:["📅 Deine neue Monatskarte!","📅","MONATSKARTE"," monat"]}[P.item];
+    const spi={boss:["👹 Boss-Belohnung","👹","BOSS-KARTE"," boss"],heft:["🏆 Sammelheft voll!","📒","SAMMLER-KARTE"," gold"],monat:["📅 Deine neue Monatskarte!","📅","MONATSKARTE"," monat"],tausch:["🔄 Ersatz-Pack","🔄","ERSATZ-PACK",""]}[P.item];
     el("p",(spi?spi[0]:gold?"✨ Gold-Pack":"🃏 Kartenpack")+(list.length>1?` (${i}/${list.length})`:""),o,"pkh");
+    if(P.was){const w=cparse(P.was),wc=S.get(w.u)||(SPC&&SPC.get(w.u));el("p",`Für deine alte Karte ${wc?wc.name:"?"} (${w.t==="x"?"Monatskarte":CTIER[CTI[w.t]][2]}${w.sh?" ✨":""}) – der Spieler war nicht auf Winter. Drin: eine zufällige Karte derselben Seltenheit.`,o,"hmi").style.cssText="max-width:420px;text-align:center;margin:0 auto 8px"}
     const pk=el("div","",o,"pkp"+(spi?spi[3]:gold?" gold":""));el("b",spi?spi[1]:"🃏",pk);el("span",spi?spi[2]:gold?"GOLD-PACK":"KARTENPACK",pk);el("small","Tippen zum Öffnen",pk);
     pk.onclick=()=>{if(pk.classList.contains("open"))return;pk.classList.add("open");setTimeout(()=>{pk.remove();const row=el("div","",o,"pkr");let flipped=0;
       const ctl=el("div","",o,"pkc"),all=el("button","Alle aufdecken",ctl),nx=el("button",i<list.length?"Nächstes Pack →":"Fertig ✔",ctl);nx.hidden=true;nx.onclick=next;
@@ -875,15 +879,15 @@ function packOpen(list,S,done){let i=0;const o=el("div","",document.body,"pko"),
       all.onclick=()=>row.querySelectorAll(".pkf:not(.flip)").forEach((f,j)=>setTimeout(()=>f.click(),j*250))},450)}};
   next()}
 function cardDetail(c,C,t="b",sh=false){const dd=$("d"),b=$("dc");dd.className="";b.replaceChildren();const w=el("div","",b);w.style.cssText="display:flex;gap:18px;flex-wrap:wrap;align-items:flex-start";w.append(cardEl(c,{t,shiny:sh}));
-  const tx=el("div","",w);tx.style.cssText="flex:1;min-width:220px";if(c.kind)t="x";const B=c.kind?0:CBON[t]||0,tn=c.kind?(c.kind==="boss"?"Boss":"Sammler"):CTIER[CTI[t]][2];el("h2",c.full||c.name,tx).style.margin="0 0 4px";
-  el("p",c.kind==="monat"?`📅 Monatskarte ${c.mname}${sh?" ✨ Glitzer":""} · Gesamtwert ${c.ovr} · ${c.pos} · Werte aus: ${c.basis}`:`${tn}-Karte${sh?" ✨ Glitzer":""} · Gesamtwert ${Math.min(99,c.ovr+B)} · ${c.kind==="boss"?"nur für alle, die den Boss besiegt haben":c.kind==="heft"?"nur für ein volles Sammelheft":c.pos}`,tx,"ex");
-  CSTL.forEach((l,i)=>{const r=el("div","",tx,"cdr");el("span",l,r);const m=el("div","",r,"mt"),x=el("div","",m);const v=Math.min(99,c.st[i]+B);x.style.cssText=`width:${v}%;background:var(--ac)`;el("b",String(v),r)});
+  const tx=el("div","",w);tx.style.cssText="flex:1;min-width:220px";if(c.kind)t="x";const V=v=>c.kind?v:cval(v,t),tn=c.kind?(c.kind==="boss"?"Boss":"Sammler"):CTIER[CTI[t]][2];el("h2",c.full||c.name,tx).style.margin="0 0 4px";
+  el("p",c.kind==="monat"?`📅 Monatskarte ${c.mname}${sh?" ✨ Glitzer":""} · Gesamtwert ${c.ovr} · ${c.pos} · Werte aus: ${c.basis}`:`${tn}-Karte${sh?" ✨ Glitzer":""} · Gesamtwert ${V(c.ovr)} · ${c.kind==="boss"?"nur für alle, die den Boss besiegt haben":c.kind==="heft"?"nur für ein volles Sammelheft":c.pos}`,tx,"ex");if(c.alt)el("p","🗄 Alte Karte – der Spieler ist (noch) nicht auf Winter. Sie bleibt in deiner Sammlung, kommt aber nicht mehr in Packs und zählt nicht zum Album.",tx,"hmi");
+  CSTL.forEach((l,i)=>{const r=el("div","",tx,"cdr");el("span",l,r);const m=el("div","",r,"mt"),x=el("div","",m);const v=V(c.st[i]);x.style.cssText=`width:${v}%;background:var(--ac)`;el("b",String(v),r)});
   const vr=el("div","",tx);vr.style.cssText="display:flex;gap:6px;flex-wrap:wrap;margin:10px 0";if(!c.kind)CTIER.forEach(([k,,nm])=>{const bt=el("button",nm,vr,k===t?"on":"");bt.style.cssText="padding:4px 10px;font-size:12px";bt.onclick=()=>cardDetail(c,C,k,false)});
   const me=PREF.me,mine=(C.own||{})[me]||{},key=`${c.u}|${t}${sh?"*":""}`,have=mine[key]||0;
   const owners=Object.values(C.own||{}).filter(o=>o[`${c.u}|${t}`]||o[`${c.u}|${t}*`]).length;
   el("p",`${owners} ${owners===1?"Spieler hat":"Spieler haben"} diese Version${me?` · du hast ${have}×`:""}`,tx,"ex");
   const L=LINK();if(L&&L.u===me&&have>0){const act=el("div","",tx,"chal");act.style.marginTop="8px";el("b","Mit dieser Karte",act).style.display="block";const arg=c.kind?key:`${c.mc||c.name} ${tn.toLowerCase()}${sh?" glitzer":""}`;
-    const sel=document.createElement("select");sel.style.cssText="margin:6px 6px 6px 0";el("option","Verschenken an …",sel).value="";[...new Set((C.set||[]).filter(x=>x.u!==me).map(x=>x.mc||x.name))].sort().forEach(nm=>el("option",nm,sel).value=nm);act.append(sel);
+    const sel=document.createElement("select");sel.style.cssText="margin:6px 6px 6px 0";el("option","Verschenken an …",sel).value="";[...new Set((C.cur||C.set||[]).filter(x=>x.u!==me).map(x=>x.mc||x.name))].sort().forEach(nm=>el("option",nm,sel).value=nm);act.append(sel);
     const gb=el("button","🎁 Verschenken",act);gb.onclick=()=>{if(!sel.value)return toast("Wähle zuerst, wem du die Karte schenkst.",false);if(confirm(`${c.name} (${tn}${sh?", Glitzer":""}) an ${sel.value} verschenken?`))webDo("karte",`gib ${sel.value} ${arg}`,gb)};
     if(have>=2){const sv=(C.sell||{})[t]*(sh?2:1);const sb=el("button",`💰 Doppelte verkaufen (+${sv} ⭐)`,act);sb.style.marginLeft="6px";sb.onclick=()=>webDo("karte",`verkaufen ${arg}`,sb)}}
   if(!c.kind||c.kind==="monat"){const a=el("a","Zum Profil →",tx);a.style.cssText="color:var(--ac);display:inline-block;margin:6px 0 12px";a.href=`#spieler/${c.srv}/${encodeURIComponent(c.name)}`;a.onclick=()=>dd.close()}el("button","Schließen",b).onclick=()=>dd.close();if(!dd.open)dd.showModal()}
@@ -935,7 +939,7 @@ const HCATS=[["start","🚀 Los geht's"],["stats","📊 Statistik"],["quest","�
 const HCMD=[
  ["start","hilfe","/hilfe","Zeigt eine kurze Übersicht und den Link zu dieser Seite.",["/hilfe"],"","help befehle"],
  ["start","seite","/seite","Zeigt den Link zur Statistik-Seite.",["/seite"],"","link website"],
- ["start","verbinden","/verbinden <Code>","Verbindet die Seite 3 Stunden lang mit deinem Konto. Den Code bekommst du unten rechts auf der Seite bei „🔗 Verbinden“. Danach kannst du auf der Seite kaufen, anlegen, abstimmen und Karten tauschen.",["/verbinden K7P2QX9A","/verbinden aus"],"","konto login code"],
+ ["start","verbinden","/verbinden <Code>","Verbindet die Seite 3 Stunden lang mit deinem Konto. Den Code bekommst du unten rechts auf der Seite bei „🔗 Verbinden“. Danach kannst du auf der Seite kaufen, anlegen, abstimmen und Karten tauschen. Klappt etwas nicht, zeigt „/verbinden status“, ob die Leitung zur Seite steht.",["/verbinden K7P2QX9A","/verbinden status","/verbinden aus"],"","konto login code"],
  ["start","discord","/discord <ID>","Jeden Montag dein persönlicher Wochenbericht als Discord-Nachricht. Die ID: Discord → Einstellungen → Erweitert → Entwicklermodus an, dann lange auf deinen Namen drücken → „Nutzer-ID kopieren“.",["/discord 123456789012345678","/discord aus"],"","wochenbericht dm nachricht"],
  ["stats","statistik","/statistik [Name]","Deine wichtigsten Zahlen im Chat – oder die von jemand anderem: Spielzeit, Platz, Blöcke, Mobs, Punkte, Karte, Season-Stufe, Medaillen.",["/statistik","/statistik Trosser"],"","stats zahlen"],
  ["stats","seen","/seen <Name>","Wann war jemand zuletzt online?",["/seen Trosser"],"","zuletzt online"],
@@ -944,7 +948,7 @@ const HCMD=[
  ["stats","bingo","/bingo","Deine Bingo-Karte der Woche.",["/bingo"],"","karte woche"],
  ["quest","quests","/quests","Die 3 Tages-Quests mit deinem Fortschritt (live). Alle 3 geschafft = Punkte und ein Monats-Stempel fürs Sammelheft.",["/quests"],"","aufgaben stempel sammelheft"],
  ["quest","season","/season","Deine Stufe im Season-Pass, deine XP und die nächste Belohnung.",["/season"],"#season","pass stufe xp"],
- ["boss","boss","/boss","Wie viel Leben der Community-Boss noch hat, dein Schaden und die Top 3.",["/boss"],"","schaden medaille"],
+ ["boss","boss","/boss","Wie viel Leben der Community-Boss noch hat, dein Schaden und die Top 3. Stört dich die Leiste oben am Bildschirm? Mit „/boss leiste aus“ blendest du sie nur für dich aus – dein Schaden zählt trotzdem. „/boss leiste an“ holt sie zurück.",["/boss","/boss leiste aus","/boss leiste an"],"","schaden medaille leiste bossbar ausblenden verstecken"],
  ["shop","punkte","/punkte","Dein Kontostand und wie du Punkte bekommst.",["/punkte"],"#shop","kontostand sterne"],
  ["shop","shop","/shop","Alles, was es zu kaufen gibt, mit IDs und Preisen.",["/shop"],"#shop","kaufen liste"],
  ["shop","kaufen","/kaufen <id>","Kauft etwas aus dem Shop. Die ID steht im /shop.",["/kaufen pack","/kaufen f_gold"],"#shop","shop"],
@@ -1011,9 +1015,9 @@ function skin3d(pb,p,auto){if(OV.skin3d===false||!glOK())return;const box=el("di
   if(auto)start();else{const b=el("button","🧍 In 3D ansehen",stage);b.onclick=start}}
 let CTAB="all";
 async function cardsView(){["lb","ev","gm","ga","mp","bs","av","zt"].forEach(k=>$(k).hidden=true);const box=$("sh");box.hidden=false;document.title="Sammelkarten";box.replaceChildren();el("h1","🃏 Sammelkarten",box);
-  el("p","Jeder Spieler hat 4 Karten: Bronze, Silber, Gold und Holo – je seltener, desto stärker. Die Werte kommen aus den echten Statistiken und wachsen beim Spielen mit. Mit Glück ist eine Karte eine ✨ Glitzer-Version.",box,"ex");
+  el("p","Jeder Spieler hat 4 Karten: Bronze, Silber, Gold und Holo – je seltener, desto stärker. Die Werte kommen aus den echten Statistiken auf Winter und wachsen beim Spielen mit. Mit Glück ist eine Karte eine ✨ Glitzer-Version.",box,"ex");
   const[C,SH]=await Promise.all([cardsLoad(),shopLoad()]);if(!C||!(C.set||[]).length){el("p","Die Karten erscheinen nach der nächsten Aktualisierung.",box,"ex");return}
-  if(C.bonus)CBON=C.bonus;SPC=new Map((C.special||[]).map(c=>[c.u,c]));const S=new Map(C.set.map(c=>[c.u,c])),me=PREF.me&&((C.own||{})[PREF.me]||S.has(PREF.me))?PREF.me:null,mine=(C.own||{})[me]||{},pr=id=>((SH&&SH.items||[]).find(x=>x.id===id)||{}).preis,W=C.weights||{b:55,s:28,g:13,h:4},Wt=Object.values(W).reduce((a,b)=>a+b,0);
+  if(C.stufe)CSTU=C.stufe;SPC=new Map((C.special||[]).map(c=>[c.u,c]));const S=new Map(C.set.map(c=>[c.u,c])),me=PREF.me&&((C.own||{})[PREF.me]||S.has(PREF.me))?PREF.me:null,mine=(C.own||{})[me]||{},pr=id=>((SH&&SH.items||[]).find(x=>x.id===id)||{}).preis,W=C.weights||{b:55,s:28,g:13,h:4},Wt=Object.values(W).reduce((a,b)=>a+b,0);
   const hb=el("div","",box,"chal");hb.style.marginTop="12px";el("div","So geht's",hb,"chk");
   [["/kaufen pack",`Kartenpack mit 3 Karten${pr("pack")?` – ${pr("pack")} ⭐`:""}`],["/kaufen pack_gold",`Gold-Pack: 3 Karten, eine davon mindestens Gold${pr("pack_gold")?` – ${pr("pack_gold")} ⭐`:""}`],
    ["/karte gib <Spieler> <Karte> [Version]","verschenken oder tauschen (z. B. /karte gib Trosser fabi gold)"],["/karte verkaufen <Karte> [Version]",`Doppelte gegen Punkte: Bronze ${C.sell.b}, Silber ${C.sell.s}, Gold ${C.sell.g}, Holo ${C.sell.h} ⭐ (Glitzer ×2)`]]
@@ -1022,34 +1026,34 @@ async function cardsView(){["lb","ev","gm","ga","mp","bs","av","zt"].forEach(k=>
   if(LINK()){const r=el("div","",hb);r.style.cssText="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px";el("button",`🛒 Pack kaufen (${pr("pack")||40} ⭐)`,r).onclick=e=>webDo("kaufen","pack",e.target);el("button",`🛒 Gold-Pack (${pr("pack_gold")||120} ⭐)`,r).onclick=e=>webDo("kaufen","pack_gold",e.target);
     el("p","Gekaufte Packs erscheinen hier nach ein paar Minuten zum Öffnen.",hb,"hmi")}else if(OV.webLink!==false){const b=el("button","🔗 Verbinden, um hier zu kaufen",hb);b.style.marginTop="8px";b.onclick=linkOpen}
   if(me){const neu=((C.packs||{})[me]||[]).filter(p=>!cOpened().has(p.id));if(neu.length){const pb=el("button",`📦 ${neu.length===1?"Neues Pack":neu.length+" neue Packs"} öffnen!`,box,"pkb");pb.onclick=()=>packOpen(neu,S,cardsView)}}
-  const tot=C.set.length*4+(C.special||[]).length,has=(u,t)=>(mine[`${u}|${t}`]||0)+(mine[`${u}|${t}*`]||0),have=me?C.set.reduce((a,c)=>a+CTIER.filter(([t])=>has(c.u,t)).length,0)+(C.special||[]).filter(c=>has(c.u,"x")).length:0,shy=Object.keys(mine).filter(k=>k.endsWith("*")).length;
+  const tot=C.tot,has=(u,t)=>(mine[`${u}|${t}`]||0)+(mine[`${u}|${t}*`]||0),have=me?C.cur.reduce((a,c)=>a+CTIER.filter(([t])=>has(c.u,t)).length,0)+(C.special||[]).filter(c=>!c.alt&&has(c.u,"x")).length:0,shy=Object.keys(mine).filter(k=>k.endsWith("*")).length;
   if(me){el("h2",`Mein Album – ${have} von ${tot}`,box).style.marginTop="22px";const bar=el("div","",box,"tcbar");el("div","",bar).style.width=have/tot*100+"%";
     el("p",have===tot?"🏆 Komplett! Du hast alle Karten.":`Noch ${tot-have} fehlen${shy?` · ✨ ${shy} Glitzer-Karten`:""}. Tippe eine Karte an, um sie zu verschenken oder Doppelte zu verkaufen.`,box,"ex")}
   else{el("h2","Alle Karten",box).style.marginTop="22px";el("p","Tipp: Verbinde dich (🔗 unten rechts) oder markiere dich in den ⚙️ Einstellungen – dann siehst du dein Album und kannst deine Packs öffnen.",box,"hmi")}
   const tabs=el("div","",box,"rch");[["all","Alle"],...CTIER.map(([k,,nm])=>[k,nm]),["shiny","✨ Glitzer"]].forEach(([k,l])=>{const b=el("button",l,tabs,k===CTAB?"on":"");b.onclick=()=>{CTAB=k;cardsView()}});
-  const g=el("div","",box,"tcg");C.set.forEach(c=>CTIER.forEach(([t])=>{if(CTAB!=="all"&&CTAB!=="shiny"&&CTAB!==t)return;const n1=mine[`${c.u}|${t}`]||0,n2=mine[`${c.u}|${t}*`]||0;if(CTAB==="shiny"&&!n2)return;
+  const g=el("div","",box,"tcg");C.set.forEach(c=>CTIER.forEach(([t])=>{if(CTAB!=="all"&&CTAB!=="shiny"&&CTAB!==t)return;const n1=mine[`${c.u}|${t}`]||0,n2=mine[`${c.u}|${t}*`]||0;if(CTAB==="shiny"&&!n2)return;if(c.alt&&!(n1+n2))return;
     const lock=me&&!(n1+n2),d=cardEl(c,{t,lock,shiny:n2>0,n:n1+n2,sm:CTAB==="all"});if(!lock)d.onclick=()=>cardDetail(c,C,t,n2>0&&!n1);g.append(d)}));
   if(!g.children.length)el("p",CTAB==="shiny"?"Noch keine Glitzer-Karten.":"Keine Karten.",g,"ex");
   const SPx=(C.special||[]).filter(c=>c.kind!=="monat"),MON=(C.special||[]).filter(c=>c.kind==="monat");
   if(CTAB!=="shiny"){el("h2","📅 Monatskarten",box).style.marginTop="22px";
-    if(!MON.length)el("p","Ab dem 1. Jänner bekommt jeder, der im Vormonat gespielt hat, am Monatsersten seine eigene Monatskarte – mit den Werten aus dem Vormonat (der Beste des Monats hat 99). Monatskarten der anderen gibt's im laufenden Monat in Packs oder per Tausch.",box,"ex");
-    else{const months=[...new Set(MON.map(c=>c.month))].sort().reverse();months.forEach((m,i)=>{const L=MON.filter(c=>c.month===m),own=me?L.filter(c=>(mine[`${c.u}|x`]||0)+(mine[`${c.u}|x*`]||0)).length:0;
-      const h=el("p","",box,"chk");h.textContent=`${L[0].emoji} ${L[0].mname} · Werte aus: ${L[0].basis}${me?` · du hast ${own} von ${L.length}`:""}${i===0?" · gibt's gerade in Packs (8 %)":""}`;h.style.marginTop="12px";
+    if(!MON.length)el("p","Ab dem 1. Jänner bekommt jeder, der im Vormonat auf Winter gespielt hat, am Monatsersten seine eigene Monatskarte – mit den Werten aus dem Vormonat (der Beste des Monats hat in seiner Stärke den Höchstwert). Monatskarten der anderen gibt's im laufenden Monat in Packs oder per Tausch.",box,"ex");
+    else{const months=[...new Set(MON.map(c=>c.month))].sort().reverse();months.forEach((m,i)=>{const hz=c=>(mine[`${c.u}|x`]||0)+(mine[`${c.u}|x*`]||0),L=MON.filter(c=>c.month===m&&(!c.alt||(me&&hz(c)))),own=me?L.filter(c=>!c.alt&&hz(c)).length:0;if(!L.length)return;
+      const h=el("p","",box,"chk");h.textContent=`${L[0].emoji} ${L[0].mname} · Werte aus: ${L[0].basis}${me?` · du hast ${own} von ${L.filter(c=>!c.alt).length}`:""}${i===0?" · gibt's gerade in Packs (8 %)":""}`;h.style.marginTop="12px";
       const mg=el("div","",box,"tcg");L.forEach(c=>{const n1=mine[`${c.u}|x`]||0,n2=mine[`${c.u}|x*`]||0,lock=!(n1+n2)&&!!me,d=cardEl(c,{lock,shiny:n2>0,n:n1+n2,sm:1});if(!lock)d.onclick=()=>cardDetail(c,C,"x",n2>0&&!n1);mg.append(d)})})}}
   if(SPx.length&&CTAB!=="shiny"){el("h2","⭐ Sonderkarten",box).style.marginTop="22px";el("p","Boss-Karten bekommt nur, wer beim besiegten Boss mitgekämpft hat (der mit dem meisten Schaden: ✨ Glitzer). Sammler-Karten gibt es nur für ein volles Sammelheft.",box,"ex");
     const sg=el("div","",box,"tcg");SPx.forEach(c=>{const n1=mine[`${c.u}|x`]||0,n2=mine[`${c.u}|x*`]||0,lock=!(n1+n2)&&!!me,d=cardEl(c,{lock,shiny:n2>0,n:n1+n2,sm:1});if(!lock)d.onclick=()=>cardDetail(c,C,"x",n2>0&&!n1);sg.append(d)})}
   if(me)await cardSocial(box,C,me);
-  const rk=Object.entries(C.own||{}).map(([u,o])=>[u,new Set(Object.keys(o).map(k=>ckey(k).replace("*",""))).size,Object.keys(o).filter(k=>k.endsWith("*")).length,Object.values(o).reduce((a,b)=>a+b,0)])
+  const rk=Object.entries(C.own||{}).map(([u,o])=>[u,C.uniq(o),Object.keys(o).filter(k=>k.endsWith("*")).length,Object.values(o).reduce((a,b)=>a+b,0)])
     .filter(r=>r[3]>1).sort((a,z)=>z[1]-a[1]||z[2]-a[2]||z[3]-a[3]).slice(0,10);
   if(rk.length){el("h2","🏆 Größte Sammlungen",box).style.marginTop="24px";const t=el("div","",box,"chal");rk.forEach(([u,k,s,a],i)=>{const r=el("div","",t,"skr");el("span",`${["🥇","🥈","🥉"][i]||i+1+"."} ${(S.get(u)||{name:"?"}).name}`,r);el("b",`${k}/${tot}${s?` · ✨${s}`:""} · ${a} Karten`,r)})}
   const nmk=k=>cLabel(C,k);
   const fd=(C.feed||[]).slice(-8).reverse();if(fd.length){el("h2","🔄 Zuletzt getauscht",box).style.marginTop="24px";const t=el("div","",box,"chal");
     fd.forEach(m=>el("p",m.to?`${(S.get(m.u)||{name:"?"}).name} → ${(S.get(m.to)||{name:"?"}).name}: ${nmk(m.card)}`:`${(S.get(m.u)||{name:"?"}).name} hat ${nmk(m.card)} verkauft`,t,"ex"))}}
-function cardOf(pb,p){if(OV.showCards===false)return;const w=el("div","",pb,"tcw");w.hidden=true;cardsLoad().then(C=>{if(!C)return;if(C.bonus)CBON=C.bonus;const c=(C.set||[]).find(x=>x.u===p.uuid),o=(C.own||{})[p.uuid]||{},tot=(C.set||[]).length*4+(C.special||[]).length;
-  const have=new Set(Object.keys(o).map(k=>ckey(k).replace("*",""))).size;if(!c&&!have)return;w.hidden=false;
+function cardOf(pb,p){if(OV.showCards===false)return;const w=el("div","",pb,"tcw");w.hidden=true;cardsLoad().then(C=>{if(!C)return;if(C.stufe)CSTU=C.stufe;const c=(C.set||[]).find(x=>x.u===p.uuid),o=(C.own||{})[p.uuid]||{},tot=C.tot;
+  const have=C.uniq(o);if(!c&&!have)return;w.hidden=false;
   if(c){const best=["h","g","s","b"].find(t=>o[`${c.u}|${t}`]||o[`${c.u}|${t}*`])||"b",d=cardEl(c,{sm:1,t:best});d.onclick=()=>cardDetail(c,C,best);w.append(d)}
   const mc=(C.special||[]).filter(x=>x.kind==="monat"&&x.pid===p.uuid).sort((a,z)=>z.month.localeCompare(a.month))[0];if(mc){const d=cardEl(mc,{sm:1});d.onclick=()=>cardDetail(mc,C,"x");w.append(d)}
-  const t=el("div","",w);el("b","🃏 Spielerkarte",t);if(c)el("p",`Gesamtwert ${c.ovr} (Holo bis ${Math.min(99,c.ovr+(CBON.h||10))}) · ${c.pos}`,t,"ex");el("p",`Sammlung: ${have} von ${tot} Karten`,t,"ex");const a=el("a","Alle Karten ansehen →",t);a.href="#karten";a.style.color="var(--ac)"})}
+  const t=el("div","",w);el("b","🃏 Spielerkarte",t);if(c)el("p",`Gesamtwert ${cval(c.ovr,"b")} als Bronze, ${cval(c.ovr,"h")} als Holo · ${c.pos}`,t,"ex");el("p",`Sammlung: ${have} von ${tot} Karten`,t,"ex");const a=el("a","Alle Karten ansehen →",t);a.href="#karten";a.style.color="var(--ac)"})}
 const BOSSART={"frost":[{"y":"#fde047","b":"#7dd3fc","c":"#e0f7ff","d":"#1e6fa8","k":"#0b1f33","w":"#ffffff"},[".y..y..y..y.",".yyyyyyyyyy.",".bbbbbbbbbb.","bccccccccccb","bcwkcccckwcb","bckkcccckkcb","bccccddccccb","bccccccccccb","bcdcdcdcdcdb",".bcccccccccb","..bdbdbdbdb.","...b.b.b.b.."]],"schatten":[{"p":"#3b1d5c","q":"#6d28d9","r":"#ef4444","k":"#0f0a1a","w":"#fca5a5"},["p..........p",".p..pppp..p.","..ppqqqqpp..","p.pqqqqqqp.p",".ppqrqqrqpp.","..pqqqqqqp..","p.pqrqqrqp.p",".ppqqwwqqpp.","..pqqqqqqp..",".p.pppppp.p.","p..p.pp.p..p","...p....p..."]],"golem":[{"g":"#7c7f86","h":"#a1a4ab","d":"#4b4e55","m":"#4ade80","o":"#fb923c","k":"#1f2937","s":"#d1d5db"},["s.s.s.......","s.s.s.mmm...","sssss.ghhgm.","..s.ghhhhhg.","..s.ghokkohg","..sgghhhhhhg","..s.gddddddg","..s.ghdkkdhg","..s.ghhhhhhg","..s.gmgggmmg","..s.dggggggd","..s..dd..dd."]],"lava":[{"r":"#b91c1c","o":"#f97316","y":"#fde047","k":"#1c0a05","d":"#450a0a"},["..r..o..r...",".rorrorror..","rooooooooor.","roykooykoor.","rookkookkor.","roooooooooo.","rokkkkkkkor.","rokyykyykor.","rokkkkkkkor.",".rooooooor..","..rdrdrdr...","...d.d.d...."]],"sturm":[{"h":"#4c1d95","b":"#7c3aed","s":"#fde68a","k":"#111827","g":"#a3e635","w":"#e0e7ff"},[".....h......","....hh......","...hhbh.....","..hhhbhh....",".hhhhhhhh...","hhhhhhhhhh.w","..sssssss.w.","..skssks.ww.","..sssssss.w.","..ssgggss..w","...sssss.ww.","..bbbbbbb..."]]};
 // 👹 Pixelbilder der eigenen Bosse (12×12, Farben pro Buchstabe) – Rest: Emoji
 const bossPic=(key,emoji,size)=>{const A=BOSSART[key];if(!A){const s=el("span",emoji||"👹");s.style.fontSize=size*.75+"px";return s}const[P,R]=A;
@@ -1084,30 +1088,50 @@ function linkBtn(){let b=$("lnk");if(!b){b=el("button","",document.body,"lnk");b
   b.textContent=s?`🔗 ${s.name}${s.bal!=null&&s.bal>=0?" · ⭐ "+n(s.bal):""}`:"🔗 Verbinden";b.classList.toggle("on",!!s)}
 const hmacHex=async(key,msg)=>{const E=new TextEncoder(),k=await crypto.subtle.importKey("raw",E.encode(key),{name:"HMAC",hash:"SHA-256"},false,["sign"]);return[...new Uint8Array(await crypto.subtle.sign("HMAC",k,E.encode(msg)))].map(b=>b.toString(16).padStart(2,"0")).join("")};
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
-// Wartet über EINE offene Verbindung (Server-Sent Events) auf eine passende Nachricht – schont das Anfragen-Limit von ntfy.sh
-// (60 Anfragen, dann nur 1 alle 5 s). Ohne EventSource: langsames Nachfragen als Notlösung.
-function ntfyWait(base,topics,since,test,ms,stop){return new Promise((ok,no)=>{let done=false,es=null,iv=null;const fin=(f,v)=>{if(done)return;done=true;clearTimeout(to);if(es)es.close();if(iv)clearInterval(iv);f(v)};
-  const to=setTimeout(()=>fin(no,new Error("timeout")),ms),seen=m=>{try{if(m.event&&m.event!=="message")return;const b=JSON.parse(m.message);if(test(b))fin(ok,b)}catch{}};
+// Wartet auf eine passende Nachricht: über EINE offene Verbindung (Server-Sent Events) und – falls die nichts bringt
+// (manche Virenscanner/Netze halten sie auf) – ab Sekunde 5 zusätzlich mit einer kurzen Abfrage alle 5 Sekunden.
+// ntfy.sh erlaubt 60 Anfragen, dann 1 alle 5 s – deshalb nie schneller abfragen.
+function ntfyWait(base,topics,since,test,ms,stop,info){return new Promise((ok,no)=>{let done=false,es=null,iv=null,t5=null;const t0=Date.now();
+  const fin=(f,v)=>{if(done)return;done=true;clearTimeout(to);clearTimeout(t5);if(es)es.close();if(iv)clearInterval(iv);f(v)};
+  const to=setTimeout(()=>fin(no,new Error("timeout")),ms),seen=(m,via)=>{try{if(m.event&&m.event!=="message")return;const b=JSON.parse(m.message);if(test(b)){if(info){info.via=via;info.sec=Math.round((Date.now()-t0)/100)/10}fin(ok,b)}}catch{}};
   if(stop)stop.cancel=()=>fin(no,new Error("abgebrochen"));
-  const url=`${base}/${topics.join(",")}`;
-  if(window.EventSource){es=new EventSource(`${url}/sse?since=${since}`);es.onmessage=ev=>{try{seen(JSON.parse(ev.data))}catch{}}}
-  else iv=setInterval(async()=>{try{(await(await fetch(`${url}/json?poll=1&since=${since}`,{cache:"no-store"})).text()).split("\n").forEach(l=>{if(l.trim())seen(JSON.parse(l))})}catch{}},6000)})}
-// Senden an ntfy.sh – drei Wege, weil manche Browser/Netze die Antwort auf POST nicht durchlassen (CORS).
-// Die Antwort brauchen wir nicht: Ob es geklappt hat, sehen wir an der Rückmeldung der Mod (ntfyWait).
-async function ntfyPost(url,body){
-  try{const r=await fetch(url,{method:"POST",body});if(r.ok)return;if(r.status===429)throw Object.assign(new Error("ntfy.sh meldet: zu viele Anfragen – bitte 2–3 Minuten warten und dann nochmal versuchen."),{hard:1})}catch(e){if(e.hard)throw e}
-  try{await fetch(url,{method:"POST",body,mode:"no-cors"});return}catch{}          // 2) „blind“ senden (Antwort wird nicht gelesen)
-  try{await fetch(`${url}/publish?message=${encodeURIComponent(body)}`,{mode:"no-cors",cache:"no-store"});return}catch{}  // 3) über einen Link (GET)
+  const url=`${base}/${topics.join(",")}`,poll=async()=>{try{(await(await fetch(`${url}/json?poll=1&since=${since}`,{cache:"no-store"})).text()).split("\n").forEach(l=>{if(l.trim())seen(JSON.parse(l),"Abfrage")})}catch(e){if(info)info.pollErr=String(e.message||e)}};
+  if(window.EventSource){try{es=new EventSource(`${url}/sse?since=${since}`);es.onmessage=ev=>{try{seen(JSON.parse(ev.data),"Live-Verbindung")}catch{}};es.onerror=()=>{if(info)info.sseErr=true}}catch{if(info)info.sseErr=true}}
+  t5=setTimeout(()=>{poll();iv=setInterval(poll,5000)},window.EventSource?5000:0)})}
+// Senden an ntfy.sh: normal per POST – klappt das nicht sicher, nochmal über einen Link (GET /publish). Doppelt ankommende Befehle ignoriert die Mod.
+async function ntfyPost(url,body,info){
+  try{const r=await fetch(url,{method:"POST",body});if(r.ok){if(info)info.send="normal (POST)";return}
+    if(r.status===429)throw Object.assign(new Error("ntfy.sh meldet: zu viele Anfragen – bitte 2–3 Minuten warten und dann nochmal versuchen."),{hard:1});if(info)info.postErr="HTTP "+r.status}
+  catch(e){if(e.hard)throw e;if(info)info.postErr=String(e.message||e)}
+  try{await fetch(`${url}/publish?message=${encodeURIComponent(body)}`,{mode:"no-cors",cache:"no-store"});if(info)info.send="über Link (GET)";return}catch(e){if(info)info.getErr=String(e.message||e)}
   throw new Error("Keine Verbindung zum Nachrichtendienst (ntfy.sh).")}
-async function webCmd(cmd,arg=""){const s=LINK();if(!s){linkOpen();throw new Error("Bitte zuerst verbinden.")}
-  const nn=Math.random().toString(36).slice(2,10),t=Date.now(),mac=await hmacHex(s.key,`${s.sid}|${nn}|${t}|${cmd}|${arg}`),srv=s.server.replace(/\/+$/,""),since=Math.floor(t/1000)-5;
-  const wait=ntfyWait(srv,[`${s.topic}-r-${s.sid}`],since,m=>m.n===nn,35000);wait.catch(()=>{});
-  await ntfyPost(`${srv}/${s.topic}-c`,JSON.stringify({sid:s.sid,n:nn,t,cmd,arg,mac}));
-  try{const m=await wait;if(m.bal>=0){const s2=LINK();if(s2){s2.bal=m.bal;linkSave(s2)}}return m}
-  catch{throw new Error("Keine Antwort vom Server – läuft er gerade? (Kaufen auf der Seite geht nur, wenn der Server online ist.)")}}
+// Ist unser Befehl überhaupt bei ntfy.sh angekommen? (nur nach einem Fehler – 1 Anfrage)
+async function ntfyHas(srv,topic,nn){try{const t=await(await fetch(`${srv}/${topic}/json?poll=1&since=2m`,{cache:"no-store"})).text();return t.split("\n").some(l=>{try{return JSON.parse(JSON.parse(l).message).n===nn}catch{return false}})}catch{return null}}
+async function webCmd(cmd,arg="",info){const s=LINK();if(!s){linkOpen();throw new Error("Bitte zuerst verbinden.")}
+  const nn=Math.random().toString(36).slice(2,10),t=Date.now(),mac=await hmacHex(s.key,`${s.sid}|${nn}|${t}|${cmd}|${arg}`),srv=s.server.replace(/\/+$/,"");
+  // since=2m statt Uhrzeit vom Gerät: klappt auch, wenn die Uhr am Handy/PC falsch geht
+  const wait=ntfyWait(srv,[`${s.topic}-r-${s.sid}`],"2m",m=>m.n===nn,35000,null,info);wait.catch(()=>{});
+  await ntfyPost(`${srv}/${s.topic}-c`,JSON.stringify({sid:s.sid,n:nn,t,cmd,arg,mac}),info);
+  let m;try{m=await wait}
+  catch{const got=await ntfyHas(srv,`${s.topic}-c`,nn);if(info)info.arrived=got;
+    throw new Error(got===false?"Dein Befehl ist nicht bei ntfy.sh angekommen (der Dienst zwischen Seite und Server). Vielleicht blockt ein Werbeblocker/Filter, oder das Limit ist kurz erreicht. Warte 2–3 Minuten und versuch es nochmal."
+      :"Keine Antwort vom Server. Dein Befehl ist angekommen, aber der Server hat nicht geantwortet – läuft er gerade, und ist die neueste Mod drauf? Im Spiel zeigt /verbinden status, ob die Leitung steht."+(cmd==="kaufen"||cmd==="karte"||cmd==="schenken"?"\n\n⚠️ Bevor du es nochmal probierst: schau in 1–2 Minuten bei deinen Punkten nach, ob es nicht doch geklappt hat.":""))}
+  if(m.err){const L=(m.lines||[]).join("\n");if(/^(session|sig|expired)$/.test(m.err)){linkSave(null);setTimeout(linkOpen,1500)}throw Object.assign(new Error(L||"Fehler"),{mod:1})}
+  if(m.bal>=0){const s2=LINK();if(s2){s2.bal=m.bal;linkSave(s2)}}return m}
+// 🔧 Verbindungstest: zeigt jeden Schritt einzeln an (zum Fehlersuchen – Bildschirmfoto davon hilft)
+async function linkTest(box){box.replaceChildren();const s=LINK(),L=(ok,t)=>el("p",(ok===null?"⏳ ":ok?"✅ ":"❌ ")+t,box,"ex");
+  L(true,`Verbunden als ${s.name} mit ${s.srv} (Kanal …${s.topic.slice(-6)}, noch ${Math.round((s.exp-Date.now())/6e4)} min)`);L(!!window.EventSource,"Browser kann Live-Verbindungen (EventSource)");
+  try{const r=await fetch(`${s.server.replace(/\/+$/,"")}/v1/health`,{cache:"no-store"});L(r.ok,`ntfy.sh erreichbar (lesen): ${r.status}`)}catch(e){L(false,"ntfy.sh nicht erreichbar (lesen): "+(e.message||e))}
+  const w=L(null,"Schicke Test-Befehl an den Server …"),info={};
+  try{const r=await webCmd("ping","",info);w.remove();L(true,`Senden: ${info.send}${info.postErr?` (normaler Weg ging nicht: ${info.postErr})`:""}`);L(true,`Antwort vom Server nach ${info.sec} s über ${info.via}: ${(r.lines||[]).join(" ")}`)}
+  catch(e){w.remove();L(!!info.send,info.send?`Senden: ${info.send}${info.postErr?` (normaler Weg ging nicht: ${info.postErr})`:""}`:`Senden fehlgeschlagen: ${info.postErr||"?"} / ${info.getErr||"?"}`);
+    if(e.mod){L(false,"Der Server sagt: "+e.message);return}
+    if(info.send)L(info.arrived!==false,info.arrived===false?"Der Befehl ist NICHT bei ntfy.sh angekommen → Werbeblocker/Filter oder Limit (2–3 Minuten warten)":info.arrived?"Der Befehl ist bei ntfy.sh angekommen":"Konnte nicht prüfen, ob der Befehl angekommen ist");
+    L(false,"Keine Antwort vom Server in 35 s"+(info.sseErr?" · Live-Verbindung gestört":"")+(info.pollErr?` · Abfrage: ${info.pollErr}`:""));
+    if(info.arrived!==false)el("p","→ Dann liegt es am Server: Läuft er? Ist die neueste Mod drauf (Workflow „Mod bauen“ grün, neue .jar im mods-Ordner, Server neu gestartet)? Im Spiel zeigt /verbinden status, ob die Leitung zur Seite steht und was zuletzt schiefging.",box,"hmi")}}
 async function webDo(cmd,arg,btn){let old;if(btn){btn.disabled=true;old=btn.textContent;btn.textContent="⏳ …"}
   try{const r=await webCmd(cmd,arg);const L=r.lines||[];toast(L.join("\n")||"✔ Erledigt",/^✔/.test(L[0]||"✔"));return r}
-  catch(e){const ig=cmd==="ping"?"":`\n\nIm Spiel geht's sofort: /${cmd}${arg?" "+arg:""}`;toast(e.message+(e.message.startsWith("Bitte zuerst")?"":ig),false)}finally{if(btn){btn.disabled=false;btn.textContent=old}}}
+  catch(e){const ig=cmd==="ping"||e.mod?"":`\n\nIm Spiel geht's sofort: /${cmd}${arg?" "+arg:""}`;toast(e.message+(e.message.startsWith("Bitte zuerst")?"":ig),false)}finally{if(btn){btn.disabled=false;btn.textContent=old}}}
 async function linkOpen(){let dd=$("lnd");if(!dd){dd=el("dialog","",document.body);dd.id="lnd";el("div","",dd).id="lnc";dd.onclick=e=>{if(e.target===dd)dd.close()}}
   const c=$("lnc");c.replaceChildren();const s=LINK();if(!dd.open)dd.showModal();dd.onclose=()=>{dd._stop=true};dd._stop=false;
   if(s){el("h2","🔗 Verbunden",c).style.marginTop="0";el("p",`Du bist als ${s.name} verbunden – noch ${Math.max(1,Math.round((s.exp-Date.now())/6e4))} Minuten. Du kannst im Shop kaufen und anlegen, Packs kaufen und Karten verschenken oder verkaufen. Das klappt nur, wenn der Server gerade läuft.`,c,"ex");
@@ -1116,6 +1140,7 @@ async function linkOpen(){let dd=$("lnd");if(!dd){dd=el("dialog","",document.bod
     const dc=el("div","",c,"chal");dc.style.marginTop="8px";el("b","📬 Wochenbericht auf Discord",dc);el("p","Jeden Montag eine Privatnachricht mit deiner Woche als Bild. Deine Discord-Nutzer-ID: Discord → Einstellungen → Erweitert → Entwicklermodus an, dann lange auf deinen Namen drücken → „Nutzer-ID kopieren“.",dc,"hmi");
     const di=document.createElement("input");di.placeholder="z. B. 123456789012345678";di.inputMode="numeric";di.style.cssText="width:100%;margin:6px 0";dc.append(di);const dr=el("div","",dc);dr.style.cssText="display:flex;gap:8px";
     el("button","Speichern",dr).onclick=e=>{const v=di.value.trim();if(!/^\d{15,21}$/.test(v))return toast("Das ist keine Discord-ID (nur Ziffern, 17–20 Stellen).",false);webDo("discord",v,e.target)};el("button","Abmelden",dr).onclick=e=>webDo("discord","aus",e.target);
+    const tb=el("div","",c,"chal");tb.style.marginTop="8px";el("b","🔧 Funktioniert etwas nicht?",tb);const tr=el("div","",tb);const tt=el("button","🔧 Verbindung testen",tb);tt.style.marginTop="6px";tt.onclick=async()=>{tt.disabled=true;await linkTest(tr);tt.disabled=false};
     const x=el("button","Trennen",c);x.style.marginTop="12px";x.onclick=()=>{linkSave(null);dd.close();toast("Getrennt.")};return}
   const C=await linkCfg();if(!C||!C.topics){el("p","Das Verbinden ist noch nicht bereit – es klappt nach der nächsten Aktualisierung.",c,"ex");return}
   const A="ABCDEFGHJKLMNPQRSTUVWXYZ23456789",code=[...crypto.getRandomValues(new Uint8Array(8))].map(b=>A[b%A.length]).join("");
