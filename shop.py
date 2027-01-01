@@ -87,11 +87,16 @@ def season_items(upto):
 KARTE_VERKAUF = {"b": 5, "s": 10, "g": 25, "h": 60, "x": 50}   # Doppelte verkaufen (Glitzer-Karten ×2), x = Sonderkarten (Boss / Sammelheft)
 DUELL_MAX = 100   # höchster Einsatz bei Karten-Duellen (der Verlierer zahlt dem Gewinner – es entstehen keine neuen Punkte)
 PACK_GEWICHT = {"b": 55, "s": 28, "g": 13, "h": 4}    # wie oft welche Version aus einem Pack kommt (Holo am seltensten)
-KARTE_BONUS = {"b": 0, "s": 3, "g": 6, "h": 10}       # so viel stärker sind die Werte der besseren Versionen
+KARTE_STUFE = {"b": (1.4, 70), "s": (1.3, 80), "g": (1.2, 85), "h": (1.1, 99)}   # Werte der Versionen: Grundwert ÷ Teiler, höchstens Max (Bronze schwächste, Holo stärkste)
 GLITZER_CHANCE = 1 / 15                               # Chance, dass eine Karte eine ✨ Glitzer-Version ist
 PACKS = {"pack": None, "pack_gold": ("g", "h")}       # Gold-Pack: die erste Karte ist mindestens Gold
 MONATSKARTE_CHANCE = 0.08                             # Chance pro Pack-Karte auf eine Monatskarte (des laufenden Monats)
 MONATSKARTE_MIN = 30                                  # so viele Minuten muss man im Vormonat gespielt haben
+KARTEN_SERVER = "winter"                              # Karten + Monatskarten zählen nur die Stats von diesem Server ("" = alle Server zusammen)
+KARTE_MIN, KARTE_MAX = 40, 99                         # Grundwerte (Bester in einer Kategorie = 99) – die Karten zeigen sie ÷ KARTE_STUFE
+KARTE_KURVE = 0.6                                     # < 1 hebt schwächere Werte an, 1 = gerade Linie
+MONATSKARTE_WERTE = (60, 95)                          # Monatskarten: Werte von 60 bis 95 (Bester des Monats = 95), werden nicht geteilt
+MONATSKARTE_VERSION = 3                               # erhöhen = Monatskarten des laufenden Monats werden neu berechnet (Besitz bleibt)
 WETTE_MAX = 100        # höchster Einsatz pro Wette
 WETTE_BONUS = 1.5      # richtige Tipps: Einsatz × 1,5 + Anteil am Topf der falschen Tipps
 GESCHENK_MAX = 200     # höchstens so viel pro Geschenk
@@ -221,9 +226,36 @@ def _tour_winners(D, servers, today):
 CARD_POS = ["KRIEGER", "MINER", "ENTDECKER", "DAUERZOCKER", "SCHATZJÄGER", "UNSTERBLICH"]
 
 
-def card_set(D, servers):
-    """Jeder sichtbare Spieler mit mindestens 1 Stunde Spielzeit hat Karten. Werte 40–99 aus den echten Stats (bester Spieler = 99);
-    die Versionen Silber/Gold/Holo sind um KARTE_BONUS stärker (rechnet die Seite)."""
+def _karten_server(servers):
+    return [sv for sv in servers if sv["key"] == KARTEN_SERVER] or list(servers) if KARTEN_SERVER else list(servers)
+
+
+def _werte(r, mx, lo=KARTE_MIN, hi=KARTE_MAX):
+    """6 Rohwerte → (Werte lo–hi, Gesamtwert, Spielstil). Bester in einer Kategorie = hi."""
+    st = [max(lo, min(hi, round(lo + (hi - lo) * min(1, max(0, r[i]) / mx[i]) ** KARTE_KURVE))) for i in range(6)]
+    top = sorted(st, reverse=True)
+    return st, round(0.4 * top[0] + 0.3 * top[1] + 0.3 * sum(st) / 6), CARD_POS[st.index(top[0])]
+
+
+def stufe_wert(v, t):
+    """Wert einer Version: Grundwert ÷ Teiler, höchstens Max (wie auf der Seite und in der Mod)."""
+    f, mx = KARTE_STUFE.get(t, (1, 99))
+    return min(mx, round(v / f))
+
+
+def _roh(p):
+    x = p.get("x") or {}
+    h = float(p.get("hours", 0))
+    return [p.get("entities_killed", 0) + 10 * p.get("player_kills", 0), p.get("blocks_mined", 0), float(p.get("km_travelled", 0)), h,
+            p.get("diamonds", 0) + 3 * x.get("debris", 0), h / (p.get("deaths", 0) + 1)]
+
+
+def card_set(D, servers, keep=()):
+    """Jeder sichtbare Spieler mit mindestens 1 Stunde Spielzeit auf KARTEN_SERVER (Winter) hat Karten. Grundwerte 40–99 aus den
+    echten Winter-Stats (Bester in einer Kategorie = 99); die Versionen zeigen Grundwert ÷ KARTE_STUFE (rechnen Seite und Mod).
+    `keep`: Spieler, die schon Karten haben, aber nicht (mehr) auf Winter spielen → bleiben als „alt“ (nur Sammlung, nicht mehr in Packs)."""
+    allsv = list(servers)
+    servers = _karten_server(servers)
     ov = _jl(D / "overrides.json", {})
     best = {}
     for sv in servers:
@@ -234,22 +266,30 @@ def card_set(D, servers):
             if p["uuid"] not in best or p.get("minutes", 0) > best[p["uuid"]][0].get("minutes", 0):
                 nm = ((ov.get("servers") or {}).get(sv["key"], {}).get("players") or {}).get(p["uuid"], {}).get("display_name") or p.get("name", "?")
                 best[p["uuid"]] = (p, sv["key"], nm)
-    if not best:
+    # alte Karten (z. B. nur auf Chill gespielt): Werte aus ihrem Server, gemessen an den Winter-Besten
+    old = {}
+    for sv in allsv:
+        if sv in servers:
+            continue
+        hid = {u for u, o in ((ov.get("servers") or {}).get(sv["key"], {}).get("players") or {}).items() if (o or {}).get("hidden")}
+        for p in (_jl(D / "data" / sv["key"] / "stats.json", {}) or {}).get("players", []):
+            u = p.get("uuid")
+            if u in keep and u not in best and u not in hid and (u not in old or p.get("minutes", 0) > old[u][0].get("minutes", 0)):
+                nm = ((ov.get("servers") or {}).get(sv["key"], {}).get("players") or {}).get(u, {}).get("display_name") or p.get("name", "?")
+                old[u] = (p, sv["key"], nm)
+    if not best and not old:
         return []
-    raw = {}
-    for u, (p, _k, _n) in best.items():
-        x = p.get("x") or {}
-        h = float(p.get("hours", 0))
-        raw[u] = [p.get("entities_killed", 0) + 10 * p.get("player_kills", 0), p.get("blocks_mined", 0), float(p.get("km_travelled", 0)), h,
-                  p.get("diamonds", 0) + 3 * x.get("debris", 0), h / (p.get("deaths", 0) + 1)]
-    mx = [max(r[i] for r in raw.values()) or 1 for i in range(6)]
+    raw = {u: _roh(p) for u, (p, _k, _n) in best.items()}
+    mx = [max([r[i] for r in raw.values()] or [0]) or 1 for i in range(6)]
     out = []
-    for u, r in raw.items():
-        st = [max(40, min(99, round(40 + 59 * (max(0, r[i]) / mx[i]) ** 0.6))) for i in range(6)]
-        top = sorted(st, reverse=True)
-        out.append({"u": u, "name": best[u][2], "mc": best[u][0].get("name", ""), "srv": best[u][1], "st": st, "ovr": round(0.4 * top[0] + 0.3 * top[1] + 0.3 * sum(st) / 6),
-                    "pos": CARD_POS[st.index(top[0])]})
-    out.sort(key=lambda c: (-c["ovr"], c["name"].lower()))
+    for grp, alt in ((best, False), (old, True)):
+        for u, (p, k, nm) in grp.items():
+            st, ovr, pos = _werte(_roh(p), mx)
+            c = {"u": u, "name": nm, "mc": p.get("name", ""), "srv": k, "st": st, "ovr": ovr, "pos": pos}
+            if alt:
+                c["alt"] = 1
+            out.append(c)
+    out.sort(key=lambda c: (bool(c.get("alt")), -c["ovr"], c["name"].lower()))
     return out
 
 
@@ -315,38 +355,56 @@ def _month_stats(D, servers, first):
 
 def month_cards(D, L, servers, today):
     """📅 Monatskarten: ab Jänner 2027 bekommt jeder, der im Vormonat gespielt hat, seine eigene Karte mit den Werten aus dem Vormonat
-    (bester Spieler des Monats = 99). Wird am Monatsersten einmal berechnet und in points.json → monthcards eingefroren."""
+    (nur KARTEN_SERVER = Winter; Werte MONATSKARTE_WERTE = 60–95, Bester des Monats in einer Kategorie = 95). Wird am Monatsersten einmal berechnet und in points.json → monthcards
+    eingefroren. MONATSKARTE_VERSION erhöhen = laufenden Monat neu rechnen; wer seine Karte schon hat, behält sie (dann „alt“: nicht mehr in Packs)."""
     MC = L.setdefault("monthcards", {})
+    MV = L.setdefault("monthcards_v", {})
     if today < SEASON_START:
         return []
     mo = today.strftime("%Y-%m")
+    if mo in MC and MV.get(mo, 1) < MONATSKARTE_VERSION:  # neue Formel → diesen Monat neu rechnen (wer schon eine hat, behält sie)
+        print(f"  📅 Monatskarten {mo}: werden neu berechnet (Version {MONATSKARTE_VERSION})")
+        L.setdefault("monthcards_old", {})[mo] = MC.pop(mo)
     if mo not in MC:
         first = today.replace(day=1)
-        tot, basis, who = _month_stats(D, servers, first)
+        allsv = list(servers)
+        tot, basis, who = _month_stats(D, _karten_server(servers), first)
         ov = _jl(D / "overrides.json", {})
-        hid = {u for sv in servers for u, o in (((ov.get("servers") or {}).get(sv["key"]) or {}).get("players") or {}).items() if (o or {}).get("hidden")}
+        hid = {u for sv in allsv for u, o in (((ov.get("servers") or {}).get(sv["key"]) or {}).get("players") or {}).items() if (o or {}).get("hidden")}
         el = {u: v for u, v in tot.items() if v["minutes"] >= MONATSKARTE_MIN and u not in hid and u in who}
-        raw = {u: [v["entities_killed"] + 10 * v["player_kills"], v["blocks_mined"], v["km_travelled"], v["minutes"] / 60,
-                   v["diamonds"] + 3 * v["debris"], (v["minutes"] / 60) / (v["deaths"] + 1)] for u, v in el.items()}
+        raw = {u: _roh_monat(v) for u, v in el.items()}
         cards = []
+        mx = [max([r[i] for r in raw.values()] or [0]) or 1 for i in range(6)]
         if raw:
-            mx = [max(r[i] for r in raw.values()) or 1 for i in range(6)]
             nm, em, col, _t10, _t30 = SEASONS[first.month]
             prev = MONATSNAME[(first - timedelta(days=1)).month]
             for u, r in raw.items():
-                st = [max(40, min(99, round(40 + 59 * (max(0, r[i]) / mx[i]) ** 0.6))) for i in range(6)]
-                top = sorted(st, reverse=True)
+                st, ovr, pos = _werte(r, mx, *MONATSKARTE_WERTE)
                 dn = ((((ov.get("servers") or {}).get(who[u][1]) or {}).get("players") or {}).get(u) or {}).get("display_name") or who[u][0]
                 cards.append({"u": f"m{first.strftime('%Y%m')}-{u}", "pid": u, "name": dn, "mc": who[u][0], "srv": who[u][1], "kind": "monat", "month": mo,
                               "mname": f"{MONATSNAME[first.month]} {first.year}", "basis": f"ganzer {prev}" if basis == "monat" else f"letzte {prev}-Woche",
-                              "emoji": em, "color": col, "st": st, "ovr": round(0.4 * top[0] + 0.3 * top[1] + 0.3 * sum(st) / 6), "pos": CARD_POS[st.index(top[0])]})
+                              "emoji": em, "color": col, "st": st, "ovr": ovr, "pos": pos})
             cards.sort(key=lambda c: -c["ovr"])
+        # schon verteilte Karten von Spielern, die jetzt nicht mehr dabei wären (z. B. nur Chill): bleiben, Werte neu (an den Winter-Besten gemessen), nicht mehr in Packs
+        have = {c["u"] for c in cards}
+        gone = [c for c in (L.get("monthcards_old") or {}).get(mo, []) if c["u"] not in have]
+        if gone:
+            tall = _month_stats(D, allsv, first)[0]
+            for c in gone:
+                st, ovr, pos = _werte(_roh_monat(tall[c["pid"]]) if c.get("pid") in tall else [0] * 6, mx, *MONATSKARTE_WERTE)
+                cards.append({**c, "st": st, "ovr": ovr, "pos": pos, "alt": 1})
         MC[mo] = cards
+        MV[mo] = MONATSKARTE_VERSION
         print(f"  📅 Monatskarten {mo}: {len(cards)} Spieler (Basis: {basis})")
     grants = L.setdefault("cardgrant", {})
     for c in MC[mo]:
         grants.setdefault(f"monthcard:{mo}:{c['pid']}", {"u": c["pid"], "card": c["u"] + "|x", "t": today.isoformat(), "item": "monat"})
     return [c for m in sorted(MC) for c in MC[m]]
+
+
+def _roh_monat(v):
+    return [v["entities_killed"] + 10 * v["player_kills"], v["blocks_mined"], v["km_travelled"], v["minutes"] / 60,
+            v["diamonds"] + 3 * v["debris"], (v["minutes"] / 60) / (v["deaths"] + 1)]
 
 
 def card_key(k):
@@ -378,7 +436,8 @@ def cards(D, L, md, cset, earned, spent, bal, now, special=()):
     known = {c["u"] for c in cset} | {c["u"] for c in special}
     start, moves = L.setdefault("cardstart", {}), L.setdefault("cardmoves", {})
     for c in cset:
-        start.setdefault(c["u"], now)
+        if not c.get("alt"):
+            start.setdefault(c["u"], now)
     own = {}
 
     def add(u, k, n):
@@ -388,6 +447,13 @@ def cards(D, L, md, cset, earned, spent, bal, now, special=()):
     packs = {}
     for u in start:
         add(u, u + "|b", 1)
+    back = L.setdefault("cardback", {})  # eigene Karte wurde als „alt“ getauscht, Spieler ist jetzt auf Winter → eigene Karte zurück
+    for c in cset:
+        u = c["u"]
+        if not c.get("alt") and u in start and u not in back and f"swap:{u}:{u}|b:0" in L.get("cardgrant", {}):
+            back[u] = now
+    for u in back:
+        add(u, u + "|b", 1)
     for bid, s in sorted(spent.items(), key=lambda x: x[1].get("t", "")):
         if s.get("ok") and s.get("cards"):
             for k in s["cards"]:
@@ -395,7 +461,7 @@ def cards(D, L, md, cset, earned, spent, bal, now, special=()):
             packs.setdefault(s["u"], []).append({"id": bid, "t": s["t"], "item": s["item"], "cards": [card_key(k) for k in s["cards"]]})
     for gk, g in sorted(L.get("cardgrant", {}).items(), key=lambda x: x[1].get("t", "")):  # Boss- und Sammelheft-Karten
         add(g["u"], g["card"], 1)
-        packs.setdefault(g["u"], []).append({"id": gk, "t": g["t"], "item": g["item"], "cards": [g["card"]]})
+        packs.setdefault(g["u"], []).append({"id": gk, "t": g["t"], "item": g["item"], "cards": [g["card"]], **({"was": g["was"]} if g.get("was") else {})})
     for u in packs:
         packs[u].sort(key=lambda p: p.get("t", ""))
     for mv in sorted(moves.values(), key=lambda x: x.get("t", "")):
@@ -426,13 +492,45 @@ def cards(D, L, md, cset, earned, spent, bal, now, special=()):
                 add(u, k, -1)
                 add(to, k, 1)
         moves[aid] = mv
+    # 🔄 Alte Karten (Spieler nicht auf Winter, z. B. nur Chill): jede Karte wird gegen ein Ersatz-Pack getauscht – darin eine zufällige
+    # Karte derselben Seltenheit von einem Winter-Spieler (✨ bleibt ✨; alte Monatskarte → zufällige Monatskarte desselben Monats).
+    # Gebucht als cardgrant (neue Karte, item "tausch") + cardmoves mit "swap" (alte Karte weg) – also dauerhaft und nur einmal pro Karte.
+    import random
+    altn = {c["u"] for c in cset if c.get("alt")}
+    altm = {c["u"]: c.get("month") for c in special if c.get("alt")}
+    curn = sorted(c["u"] for c in cset if not c.get("alt"))
+    curm = {}
+    for c in special:
+        if c.get("kind") == "monat" and not c.get("alt"):
+            curm.setdefault(c["month"], []).append(c["u"])
+    grants = L.setdefault("cardgrant", {})
+    for u in sorted(own):
+        for k, n in sorted(own[u].items()):
+            cid, tier = (k.rstrip("*").split("|") + ["b"])[:2]
+            sh = "*" if k.endswith("*") else ""
+            if cid in altn and curn and tier in KARTE_STUFE:
+                pool, suf = curn, "|" + tier + sh
+            elif cid in altm and curm.get(altm[cid]):
+                pool, suf = sorted(curm[altm[cid]]), "|x" + sh
+            else:
+                continue
+            done = sum(1 for g in grants if g.startswith(f"swap:{u}:{k}:"))
+            for j in range(done, done + max(0, n)):
+                sid = f"swap:{u}:{k}:{j}"
+                nk = random.Random(sid).choice(pool) + suf
+                grants[sid] = {"u": u, "card": nk, "t": now, "item": "tausch", "was": k}
+                moves[sid] = {"u": u, "card": k, "ok": True, "t": now, "swap": 1}
+                add(u, k, -1)
+                add(u, nk, 1)
+                packs.setdefault(u, []).append({"id": sid, "t": now, "item": "tausch", "cards": [nk], "was": k})
+                print(f"  🔄 Alte Karte {k} von {u[:8]} → Ersatz-Pack mit {nk}")
     own = {u: {k: n for k, n in d.items() if n > 0} for u, d in own.items()}
     seen = max([a.get("t", 0) for a in acts] + [0])
-    feed = sorted((m for m in moves.values() if m.get("ok")), key=lambda m: m.get("t", ""))[-30:]
+    feed = sorted((m for m in moves.values() if m.get("ok") and not m.get("swap")), key=lambda m: m.get("t", ""))[-30:]
     for m in feed:
         m["card"] = card_key(m["card"])
-    (D / "data" / "cards.json").write_text(json.dumps({"set": cset, "special": list(special), "own": own, "packs": {u: p[-15:] for u, p in packs.items()}, "feed": feed,
-                                                       "sell": KARTE_VERKAUF, "bonus": KARTE_BONUS, "weights": PACK_GEWICHT, "seen": seen, "duelMax": DUELL_MAX},
+    (D / "data" / "cards.json").write_text(json.dumps({"set": cset, "special": list(special), "own": own, "packs": {u: p[-40:] for u, p in packs.items()}, "feed": feed,
+                                                       "sell": KARTE_VERKAUF, "stufe": {t: list(v) for t, v in KARTE_STUFE.items()}, "weights": PACK_GEWICHT, "seen": seen, "duelMax": DUELL_MAX},
                                                       ensure_ascii=False, separators=(",", ":")))
 
 
@@ -741,13 +839,14 @@ def apply(D, servers, today):
             bal[s["u"]] = bal.get(s["u"], 0) - s["preis"]
             if s["item"] in ITEM:
                 owned.setdefault(s["u"], set()).add(s["item"])
-    cset = card_set(D, servers)
+    cset = card_set(D, servers, set(L.get("cardstart", {})))
+    cpack = [c for c in cset if not c.get("alt")]  # nur aktuelle Winter-Spieler kommen in Packs
     try:
         mcards = month_cards(D, L, servers, today)
     except Exception as e:
         print("Monatskarten nicht berechnet:", e)
         mcards = []
-    cur_month = [c["u"] for c in mcards if c["month"] == today.strftime("%Y-%m")]
+    cur_month = [c["u"] for c in mcards if c["month"] == today.strftime("%Y-%m") and not c.get("alt")]
     buys = sorted((b for m in md for b in (m.get("buys") or []) if isinstance(b, dict)), key=lambda b: b.get("t", 0))
     for b in buys:
         bid, u, it = str(b.get("id", "")), str(b.get("u", "")), ITEM.get(ALIAS.get(b.get("item"), b.get("item")))
@@ -755,12 +854,12 @@ def apply(D, servers, today):
             continue
         sold = sum(it["id"] in o for o in owned.values())
         pack = it["art"] == "pack"
-        ok = it.get("buy", True) and (pack or it["id"] not in owned.get(u, set())) and bal.get(u, 0) >= it["preis"] and sold < MAX.get(it["id"], 10 ** 9) and (not pack or bool(cset))
+        ok = it.get("buy", True) and (pack or it["id"] not in owned.get(u, set())) and bal.get(u, 0) >= it["preis"] and sold < MAX.get(it["id"], 10 ** 9) and (not pack or bool(cpack))
         spent[bid] = {"u": u, "item": it["id"], "preis": it["preis"], "ok": ok, "t": now}
         if ok:
             bal[u] = bal.get(u, 0) - it["preis"]
             if pack:
-                spent[bid]["cards"] = draw_pack(cset, bid, PACKS.get(it["id"]), cur_month)
+                spent[bid]["cards"] = draw_pack(cpack, bid, PACKS.get(it["id"]), cur_month)
             else:
                 owned.setdefault(u, set()).add(it["id"])
     # Geschenke: /schenken Name Betrag
@@ -826,7 +925,7 @@ def apply(D, servers, today):
             earned[f"duelwin:{did}"] = {"u": win, "p": stake, "txt": f"Karten-Duell gegen {names.get(lose, '?')} gewonnen", "t": now}
             bal[win] = bal.get(win, 0) + stake
     try:
-        _season(D, L, servers, today, earned, spent, bal, owned, cset, now)
+        _season(D, L, servers, today, earned, spent, bal, owned, cpack, now)
     except Exception as e:
         print("Season nicht berechnet:", e)
     rewards = [r for r in rewards if r.get("day", "9999") >= (today - timedelta(days=45)).isoformat()]
