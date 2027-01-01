@@ -549,6 +549,10 @@ def boss(out, players, ov):
     for u in cur:
         base.setdefault(u, cur[u])  # neu dabei: zählt ab jetzt
     old_dmg = st.get("dmg") or {}
+    if st.get("defeated"):  # besiegt → Rangliste eingefroren (die Belohnungen wurden schon mit diesem Stand verteilt)
+        st["last_hit"] = st.get("last_hit") or datetime.now(timezone.utc).isoformat(timespec="minutes")
+        bp.write_text(json.dumps(st, ensure_ascii=False, separators=(",", ":")))
+        return st
     dmg = {u: max(0, round(cur[u] - base[u])) for u in cur}
     dmg = {u: v for u, v in dmg.items() if v > 0}
     raw = sum(dmg.values())

@@ -1669,7 +1669,7 @@ public class LiveStats implements ModInitializer {
                     String nm = b.has("name") ? b.get("name").getAsString() : "Boss";
                     if (bossBar == null) bossBar = Compat.bossCreate();
                     boolean healing = b.has("healing") && b.get("healing").getAsBoolean() && b.has("total") && tot <= b.get("total").getAsLong();
-                    String title = dead ? "☠ " + nm + " besiegt! Belohnung kommt am Montag" : nm + " – " + num(Math.max(0, hp - tot)) + " / " + num(hp) + " HP" + (healing ? " ✚ regeneriert sich!" : "");
+                    String title = dead ? "☠ " + nm + " besiegt! Belohnungen sind unterwegs" : nm + " – " + num(Math.max(0, hp - tot)) + " / " + num(hp) + " HP" + (healing ? " ✚ regeneriert sich!" : "");
                     Compat.bossSync(s, bossBar, title, dead ? 1f : (float) Math.max(0, Math.min(1, (hp - tot) / (double) hp)), dead, bossHidden());
                     String wk = b.get("week").getAsString();
                     if (dead && !b.has("defeated") && !wk.equals(bossDeadSaid)) {
@@ -1751,7 +1751,7 @@ public class LiveStats implements ModInitializer {
             if (op != null) n = Compat.playerNameOf(op);
             out.add(" " + med[i] + " §f" + n + " §7– " + num(top.get(i).getValue()));
         }
-        out.add(dead ? "§eBelohnung gibt's am Montag." : "§7Jeder Schlag zählt – bis Sonntag muss er fallen!");
+        out.add(dead ? "§eBelohnungen kommen gleich: Punkte, Boss-Karte und Medaille/Urkunde ins Inventar (spätestens in ca. 30 Minuten)." : "§7Jeder Schlag zählt – bis Sonntag muss er fallen!");
         out.add(bossHidden().contains(uuid) ? "§8Leiste oben ist ausgeblendet – anzeigen: /boss leiste an" : "§8Leiste oben ausblenden: /boss leiste aus");
         return out;
     }

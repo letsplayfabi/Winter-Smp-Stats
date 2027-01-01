@@ -623,22 +623,32 @@ MEDAILLE = {1: ("minecraft:gold_nugget", "§6§l✪ Gold-Medaille", "§6"), 2: (
             3: ("minecraft:copper_nugget", "§c§l✪ Bronze-Medaille", "§c")}
 
 
+def _boss_weeks(D, k):
+    """Alle Boss-Wochen, die man auswerten kann: abgeschlossene Wochen (history) + die laufende Woche, sobald der Boss besiegt ist
+    (dann gibt's die Belohnungen sofort statt erst am Montag)."""
+    b = _jl(D / "data" / k / "boss.json", {})
+    hs = list(b.get("history") or [])
+    if b.get("defeated") and b.get("week") and not any(h.get("week") == b["week"] for h in hs):
+        hs.append({x: b.get(x) for x in ("week", "start", "key", "name", "emoji", "hp", "total", "dmg", "defeated", "killer", "names")})
+    return hs
+
+
 def _boss_loot(D, L, servers, rewards):
     """Nach jeder Boss-Woche: Medaillen für die Top 3 (Gold/Silber/Bronze) und eine Teilnahme-Urkunde für alle anderen, die Schaden gemacht haben.
     Merkt sich alles dauerhaft in points.json → medals (für die Vitrine im Profil) und schreibt docs/data/medals.json."""
     med = L.setdefault("medals", {})
     for sv in servers:
         k, nm = sv["key"], sv["name"]
-        for h in _jl(D / "data" / k / "boss.json", {}).get("history") or []:
+        for h in _boss_weeks(D, k):
             key = f"{k}:{h['week']}"
             rk = sorted((h.get("dmg") or {}).items(), key=lambda x: -x[1])
             if key not in med and rk:
                 med[key] = {"srv": k, "week": h["week"], "boss": h.get("name", "Boss"), "emoji": h.get("emoji", "👹"), "bkey": h.get("key", ""),
-                            "won": bool(h.get("defeated")), "rk": rk}
+                            "won": bool(h.get("defeated")), "rk": rk, "day": str(h.get("defeated") or "")[:10] or None}
             m = med.get(key)
             if not m:
                 continue
-            day = _monday(m["week"]).isoformat()
+            day = (m.get("day") or _monday(m["week"]).isoformat())
             kw = f"KW {int(m['week'][-2:])} · {m['week'][:4]} · {nm}"
             res = "§a✔ Boss besiegt" if m["won"] else "§c✘ Boss ist entkommen"
             for i, (u, v) in enumerate(m["rk"]):
@@ -688,7 +698,7 @@ def _season(D, L, servers, today, earned, spent, bal, owned, cset, now):
                     h = max(0, p.get("minutes", 0) - mon[p["uuid"]].get("minutes", 0)) / 60
                     xp[p["uuid"]] = xp.get(p["uuid"], 0) + int(h * SEASON_XP_STUNDE)
         for m in L.get("medals", {}).values():  # beim Boss mitgemacht (auch wenn er entkommen ist)
-            if _monday(m["week"]).strftime("%Y-%m") == mo:
+            if (m.get("day") or _monday(m["week"]).isoformat())[:7] == mo:  # zählt im Monat, in dem es die Belohnung gab
                 for u, _v in m["rk"]:
                     xp[u] = xp.get(u, 0) + SEASON_XP_BOSS_DABEI
     lvl = {u: min(SEASON_STUFEN, x // SEASON_XP_STUFE) for u, x in xp.items()}
@@ -767,9 +777,9 @@ def apply(D, servers, today):
             for m, pts in V["serie"].items():
                 if cur >= m:
                     gut(f"serie:{k}:{u}:{m}:{start}", u, pts, f"{m} Tage Serie ({nm})")
-    for sv in servers:  # 👹 Community-Boss besiegt
+    for sv in servers:  # 👹 Community-Boss besiegt – sofort, nicht erst am Montag
         k, nm = sv["key"], sv["name"]
-        for h in _jl(D / "data" / k / "boss.json", {}).get("history") or []:
+        for h in _boss_weeks(D, k):
             if not h.get("defeated"):
                 continue
             rk = sorted((h.get("dmg") or {}).items(), key=lambda x: -x[1])
@@ -785,7 +795,7 @@ def apply(D, servers, today):
         if m.get("won") and m.get("bkey"):
             for i, (u, _v) in enumerate(m["rk"]):
                 L.setdefault("cardgrant", {}).setdefault(f"bosscard:{m['srv']}:{m['week']}:{u}", {"u": u, "card": f"boss-{m['bkey']}|x" + ("*" if i == 0 else ""),
-                                                                                                    "t": _monday(m["week"]).isoformat(), "item": "boss"})
+                                                                                                    "t": m.get("day") or _monday(m["week"]).isoformat(), "item": "boss"})
     for mon, u, game in _tour_winners(D, servers, today):
         gut(f"tour:{mon}", u, V["turnier"], f"Turnier der Woche gewonnen ({game})")
 

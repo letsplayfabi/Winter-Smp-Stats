@@ -267,6 +267,7 @@ def main():
                     desc += f"\nLetzter Treffer: **{nm[b['killer']]}** 🗡️"
                 if top:
                     desc += "\n\n" + "\n".join(f"{['🥇', '🥈', '🥉'][i]} {nm.get(u, '?')} – {v:,} Schaden".replace(",", ".") for i, (u, v) in enumerate(top))
+                desc += "\n\n🎁 Belohnungen (Punkte, Boss-Karte, Medaillen & Urkunden) gibt's ab sofort!"
                 embeds.append({"title": f"☠️ {b.get('emoji', '')} {b.get('name', 'Boss')} besiegt!", "url": site + "#" + sv["key"], "color": 0x52E585, "description": desc})
 
     # Bingo-Gewinner und Serien-Meilensteine

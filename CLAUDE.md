@@ -174,6 +174,7 @@ Sprache: Antworte immer auf Deutsch. Der Besitzer ist kein Profi-Entwickler – 
 ## 👹 Eigene Bosse, Regeneration, Medaillen
 - `BOSSE` in fetch_stats.py: (key, Name, Emoji, Regeneration nach h, % pro h); die ersten `BOSS_ROT` rotieren. Pixelbilder in index.html `BOSSART` (12×12). boss.json: `raw` (echter Schaden), `heal`, `total` = raw − heal, `healing`, `last_hit`, `regen`.
 - shop.py `_boss_loot`: Medaillen (Top 3, gold/iron/copper_nugget mit Glanz) + Teilnahme-Urkunde (paper) → `rewards`; dauerhaft in points.json `medals` → `docs/data/medals.json` (Vitrine im Profil `medalsOf`).
+- Belohnungen SOFORT nach dem Sieg (seit 1.1.2027, vorher erst montags): `_boss_weeks()` = history + laufende Woche, sobald `boss.json → defeated` gesetzt ist. Punkte (boss/bosstop/bosskill), Medaillen/Urkunden, Boss-Karten und Season-XP kommen damit beim nächsten Lauf; die Schlüssel sind dieselben wie beim Wochenwechsel → nichts doppelt. fetch_stats `boss()` friert nach dem Sieg den Schaden ein (Rangliste fix). `medals[...].day` = Tag des Siegs (für Items, Karten-Datum, Season-Monat). Entkommt der Boss, gibt's Medaillen/Urkunden wie bisher am Montag.
 
 ## 🎁 Item-Belohnungen
 - `docs/data/rewards.json` {items:[{id,u,srv,item,name,lore,glint,day}]} (45 Tage). Mod `rewardTick` (30 s) gibt sie Online-Spielern auf dem passenden Server (`srv`), merkt sich `config/livestats-rewards.json`. Neue Item-IDs müssen in beiden `Compat.item()` stehen.
