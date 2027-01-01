@@ -173,6 +173,7 @@
     "goals": true,
     "recap": true,
     "birthdays": true,
+    "boss": true,
     "bingo": true,
     "streaks": true
   },
@@ -521,5 +522,20 @@
     "2027-01-11": "statsguess",
     "2027-01-18": "creeper"
   },
-  "marketImages": true
+  "marketImages": true,
+  "showCards": true,
+  "showQuests": true,
+  "skin3d": true,
+  "showSeason": true,
+  "webLink": true,
+  "weeklyDm": true,
+  "showBoss": true,
+  "boss": {
+    "enabled": true,
+    "hp": {},
+    "pick": {},
+    "reissue": {
+      "winter:2026-W53": 1
+    }
+  }
 }
